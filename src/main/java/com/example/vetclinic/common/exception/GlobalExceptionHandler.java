@@ -1,0 +1,60 @@
+package com.example.vetclinic.common.exception;
+
+import com.example.vetclinic.common.dto.ErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * The one place where exceptions become HTTP responses.
+ * Users never see a stack trace; unexpected errors are logged instead.
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** All our own business exceptions: each one already knows its status. */
+    @ExceptionHandler(VetClinicException.class)
+    public ResponseEntity<ErrorResponse> handleVetClinic(VetClinicException ex, HttpServletRequest request) {
+        return build(ex.getStatus(), ex.getMessage(), request, null);
+    }
+
+    /** @Valid failures: tell the user exactly which field is wrong. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex,
+                                                          HttpServletRequest request) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors()
+                .forEach(e -> fieldErrors.put(e.getField(), e.getDefaultMessage()));
+        return build(HttpStatus.BAD_REQUEST, "Validation failed", request, fieldErrors);
+    }
+
+    /** Anything unexpected: log the details, show a safe generic message. */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
+        log.error("Unexpected error on {}", request.getRequestURI(), ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", request, null);
+    }
+
+    private ResponseEntity<ErrorResponse> build(HttpStatus status, String message,
+                                                HttpServletRequest request, Map<String, String> fieldErrors) {
+        ErrorResponse body = new ErrorResponse(
+                LocalDateTime.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                message,
+                request.getRequestURI(),
+                fieldErrors);
+        return ResponseEntity.status(status).body(body);
+    }
+}
