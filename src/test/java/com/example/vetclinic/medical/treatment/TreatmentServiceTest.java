@@ -1,10 +1,7 @@
 package com.example.vetclinic.medical.treatment;
 
 import com.example.vetclinic.audit.AuditService;
-import com.example.vetclinic.clientsandpatients.Animal;
-import com.example.vetclinic.clientsandpatients.AnimalRepository;
-import com.example.vetclinic.clientsandpatients.Client;
-import com.example.vetclinic.clientsandpatients.Species;
+import com.example.vetclinic.clientsandpatients.*;
 import com.example.vetclinic.common.exception.NotFoundException;
 import com.example.vetclinic.franchise.Employee;
 import com.example.vetclinic.franchise.EmployeeRepository;
@@ -87,7 +84,7 @@ class TreatmentServiceTest {
 
         mainClinic = new Location(1L, "Main clinic", "1 High St");
         owner = new Client("OWN-0001", "Jane Doe", "jane@example.com", "600000000");
-        rex = new Animal("PET-0001", "Rex", Species.DOG, owner);
+        rex = rex = new Dog("PET-0001", "Rex", owner);
 
         generalVet = new VetGeneral(1L, "Dr Smith", "smith@clinic.com");
         surgeon = new VetSurgeon(2L, "Dr Wilson", "wilson@clinic.com");

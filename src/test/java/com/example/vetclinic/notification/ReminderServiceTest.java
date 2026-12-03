@@ -2,6 +2,7 @@ package com.example.vetclinic.notification;
 
 import com.example.vetclinic.clientsandpatients.Animal;
 import com.example.vetclinic.clientsandpatients.Client;
+import com.example.vetclinic.clientsandpatients.Dog;
 import com.example.vetclinic.clientsandpatients.Species;
 import com.example.vetclinic.medical.vaccination.VaccinationProtocol;
 import com.example.vetclinic.medical.vaccination.VaccinationSchedule;
@@ -46,7 +47,7 @@ class ReminderServiceTest {
         NotificationService notificationService = new NotificationService(notificationRepository, notificationSender);
         reminderService = new ReminderService(scheduleRepository, notificationService, clock);
 
-        rex = new Animal("PET-0001", "Rex", Species.DOG,
+        rex = new Dog("PET-0001", "Rex",
                 new Client("OWN-0001", "Jane Doe", "jane@example.com", "0123"));
         rabies = new VaccinationProtocol("Rabies", Species.DOG, 1, 0, 12);
     }

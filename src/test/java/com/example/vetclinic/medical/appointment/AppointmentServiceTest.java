@@ -1,5 +1,8 @@
 package com.example.vetclinic.medical.appointment;
 
+import com.example.vetclinic.clientsandpatients.Cat;
+import com.example.vetclinic.clientsandpatients.Dog;
+
 import com.example.vetclinic.clientsandpatients.Animal;
 import com.example.vetclinic.clientsandpatients.AnimalRepository;
 import com.example.vetclinic.clientsandpatients.Client;
@@ -56,8 +59,8 @@ class AppointmentServiceTest {
     @BeforeEach
     void setUp() {
         Client owner = new Client("OWN-0001", "Jane Doe", "jane@example.com", "0123");
-        rex = new Animal("PET-0001", "Rex", Species.DOG, owner);
-        milo = new Animal("PET-0002", "Milo", Species.CAT, owner);
+        rex = new Dog("PET-0001", "Rex", owner);
+        milo =  new Cat("PET-0002", "Milo", owner);
         vet = new VetGeneral(1L, "Dr Smith", "smith@clinic.com");
         otherVet = new VetGeneral(2L, "Dr Jones", "jones@clinic.com");
         location = new Location(1L, "Main clinic", "1 High St");

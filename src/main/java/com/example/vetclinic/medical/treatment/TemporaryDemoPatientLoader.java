@@ -1,9 +1,6 @@
 package com.example.vetclinic.medical.treatment;
 
-import com.example.vetclinic.clientsandpatients.Animal;
-import com.example.vetclinic.clientsandpatients.AnimalRepository;
-import com.example.vetclinic.clientsandpatients.Client;
-import com.example.vetclinic.clientsandpatients.Species;
+import com.example.vetclinic.clientsandpatients.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.boot.CommandLineRunner;
@@ -35,6 +32,6 @@ public class TemporaryDemoPatientLoader implements CommandLineRunner {
         }
         Client owner = new Client("OWN-0001", "Jane Doe", "jane.doe@example.com", "+34 600 000 000");
         entityManager.persist(owner);
-        animalRepository.save(new Animal("PET-0001", "Rex", Species.DOG, owner));
+        animalRepository.save(new Dog("PET-0001", "Rex", owner));
     }
 }

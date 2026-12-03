@@ -2,6 +2,7 @@ package com.example.vetclinic.medical.vaccination;
 
 import com.example.vetclinic.clientsandpatients.Animal;
 import com.example.vetclinic.clientsandpatients.Client;
+import com.example.vetclinic.clientsandpatients.Dog;
 import com.example.vetclinic.clientsandpatients.Species;
 import com.example.vetclinic.medical.vaccination.exception.InvalidVaccinationScheduleException;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class VaccinationScheduleTest {
 
-    private final Animal rex = new Animal("PET-0001", "Rex", Species.DOG,
+    private final Animal rex = new Dog("PET-0001", "Rex",
             new Client("OWN-0001", "Jane Doe", "jane@example.com", "0123"));
 
     @Test
