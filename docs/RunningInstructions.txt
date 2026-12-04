@@ -3,14 +3,14 @@ VETCLINIC - RUNNING INSTRUCTIONS
 
 1. REQUIREMENTS
 ---------------
-- Java 21 (JDK). Check with:  java -version
-  [TODO team: confirm once pom.xml is set to Java 21 and the JAR is tested on Java 21]
+- Java 21. Check with:  java -version
+- Use the JDK to build from source. A Java 21 runtime is enough to run the packaged JAR.
 - Nothing else. The database (H2) is built in and runs in memory.
 
 2. START THE APPLICATION
 ------------------------
 Option A - from the executable JAR (recommended):
-    java -jar TeamName_VetClinic.jar
+    java -jar VetClinic-0.0.1-SNAPSHOT.jar
 
 Option B - from the source code (in the project folder):
     macOS / Linux:  ./mvnw spring-boot:run
@@ -18,15 +18,19 @@ Option B - from the source code (in the project folder):
 
 Wait until the console shows:  Started VetClinicApplication
 
-To run the unit tests:
-    ./mvnw test        (Windows: mvnw.cmd test)
+To build the executable JAR, run the tests and generate coverage:
+    ./mvnw clean verify        (Windows: mvnw.cmd clean verify)
+
+The JAR is target/VetClinic-0.0.1-SNAPSHOT.jar.
+The coverage report is target/site/jacoco/index.html.
 
 3. WHERE TO OPEN IT
 -------------------
 - The application is a REST API on port 8080:  http://localhost:8080
+- Open Swagger UI at http://localhost:8080/swagger-ui.html
 - All endpoints are under /api, for example:   http://localhost:8080/api/medical-records/1
 - If port 8080 is busy, start it on another port:
-    java -jar TeamName_VetClinic.jar --server.port=8081
+    java -jar VetClinic-0.0.1-SNAPSHOT.jar --server.port=8081
 
 4. LOGINS (one per role)
 ------------------------
@@ -47,7 +51,7 @@ With curl:  curl -u EMAIL:PASSWORD http://localhost:8080/api/...
 - Owner Jane Doe (OWN-0001) and her dog Rex (PET-0001).
   [TODO Person 1: replace with the full clients and animals sample data]
 - [TODO Person 1: products and stock]
-- [TODO Person 4: invoices / payments, if any]
+- Invoices and payments can be created with the finance example below.
 All names and data are invented.
 
 Suggested scenario to try (as the surgeon / reception / manager):
@@ -63,3 +67,15 @@ Suggested scenario to try (as the surgeon / reception / manager):
 -----------
 No setup needed. The JAR uses an in-memory H2 database, created at startup.
 Note: data is reset every time the application restarts.
+
+7. TRY BILLING AND A PARTIAL PAYMENT
+-----------------------------------
+1. Complete the €340 surgery for PET-0001 above and note its treatment ID.
+2. As receptionist, POST /api/invoices. Replace 1 in the body with the treatment ID.
+   {"clientId":"OWN-0001","reference":"ed726490-b5eb-4bc4-86bc-c189b173da91","treatmentIds":[1]}
+3. Note the invoice ID returned and post a €250 payment to /api/invoices/{id}/payments.
+   {"reference":"165739c4-5c0b-464c-b922-c4e83664e771","amount":250.00,"method":"CARD"}
+4. Confirm the returned invoice shows the amount paid and the outstanding balance.
+5. As manager, GET /api/reports/dashboard to see collections and outstanding amounts.
+
+Use a new UUID for each new invoice or payment. Reuse its UUID when retrying the same request.
