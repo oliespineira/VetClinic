@@ -19,6 +19,10 @@ import org.springframework.security.web.SecurityFilterChain;
  *     give out prescription products"). Those live in the services so they are unit tested
  *     and cannot be skipped by calling the service from somewhere else.
  *
+ * Swagger UI and the API description are public so the API can be explored in a
+ * browser; every request it sends to /api still needs a login, given once with
+ * the Authorize button (see OpenApiConfig).
+ *
  * CSRF protection is off because this is a stateless REST API authenticated with a
  * header on every request, not a browser session with cookies, which is what CSRF attacks.
  */
@@ -35,6 +39,7 @@ public class SecurityConfig {
                         // Spring Boot forwards errors to /error. Without this line, a 404 or 500
                         // would turn into a confusing 401, because there is no session to reuse.
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/audit/**").hasRole("CLINIC_MANAGER")
                         .anyRequest().authenticated())
                 .httpBasic(Customizer.withDefaults());
