@@ -32,16 +32,19 @@ public class BillingService {
     private final TreatmentRepository treatments;
     private final InventoryService inventory;
     private final FinanceAccess access;
+    private final EstimateService estimates;
     private final Clock clock;
 
     BillingService(InvoiceRepository invoices, InvoiceLineRepository invoiceLines, ClientRepository clients,
-                   TreatmentRepository treatments, InventoryService inventory, FinanceAccess access, Clock clock) {
+                   TreatmentRepository treatments, InventoryService inventory, FinanceAccess access,
+                   EstimateService estimates, Clock clock) {
         this.invoices = invoices;
         this.invoiceLines = invoiceLines;
         this.clients = clients;
         this.treatments = treatments;
         this.inventory = inventory;
         this.access = access;
+        this.estimates = estimates;
         this.clock = clock;
     }
 
@@ -86,6 +89,7 @@ public class BillingService {
             invoice.addLine(new InvoiceLine(invoice, product, sale.quantity()));
         }
 
+        estimates.checkBudget(client.getId(), location, invoice.getTotal());
         for (BillingRequests.ProductSale sale : request.products()) {
             inventory.consume(sale.productId(), location.getId(), sale.quantity());
         }
