@@ -75,6 +75,11 @@ public class Surgery extends Treatment {
     }
 
     @Override
+    public boolean isCompleted() {
+        return status == SurgeryStatus.COMPLETED;
+    }
+
+    @Override
     public String getDescription() {
         return "Surgery: " + procedure;
     }

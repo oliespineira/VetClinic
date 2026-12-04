@@ -2,6 +2,7 @@ package com.example.vetclinic.medical.treatment;
 
 import com.example.vetclinic.common.exception.BusinessRuleException;
 import com.example.vetclinic.franchise.Employee;
+import com.example.vetclinic.franchise.Location;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -80,6 +81,18 @@ public abstract class Treatment {
             throw new BusinessRuleException("Treatment cost must be zero or positive");
         }
         this.cost = newCost;
+    }
+
+    /** Vaccines and medication are recorded after they are given. Surgery tracks its own status. */
+    public boolean isCompleted() {
+        return true;
+    }
+
+    public Location getLocation() {
+        if (medicalRecord.getAppointment() != null) {
+            return medicalRecord.getAppointment().getLocation();
+        }
+        return performedBy.getLocation();
     }
 
     public Long getId() { return id; }
