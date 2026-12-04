@@ -2,6 +2,7 @@ package com.example.vetclinic.web;
 
 import com.example.vetclinic.clientsandpatients.Animal;
 import com.example.vetclinic.clientsandpatients.AnimalService;
+import com.example.vetclinic.common.exception.BusinessRuleException;
 import com.example.vetclinic.common.exception.VetClinicException;
 import com.example.vetclinic.finance.CommissionRuleType;
 import com.example.vetclinic.finance.CommissionService;
@@ -13,6 +14,7 @@ import com.example.vetclinic.inventory.ProductType;
 import com.example.vetclinic.medical.appointment.AppointmentService;
 import com.example.vetclinic.medical.treatment.TreatmentService;
 import com.example.vetclinic.medical.treatment.dto.MedicalRecordResponse;
+import com.example.vetclinic.medical.vaccination.VaccinationSchedule;
 import com.example.vetclinic.medical.vaccination.VaccinationService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
@@ -99,17 +101,37 @@ public class MedicalWebController {
     @PostMapping("/records/{recordId}/vaccines")
     public String vaccine(@PathVariable("recordId") Long recordId, @ModelAttribute("me") Employee me,
                           @RequestParam("animalId") String animalId,
-                          @RequestParam("vaccineName") String vaccineName,
-                          @RequestParam("doseNumber") int doseNumber,
                           @RequestParam(name = "vaccinationScheduleId", required = false) Long scheduleId,
+                          @RequestParam(name = "vaccineName", required = false) String vaccineName,
+                          @RequestParam(name = "doseNumber", required = false) Integer doseNumber,
                           @RequestParam(name = "productId", required = false) Long productId,
                           @RequestParam("cost") BigDecimal cost,
                           RedirectAttributes redirect) {
         return run(animalId, redirect, () -> {
-            treatmentService.recordVaccine(me.getId(), recordId, vaccineName, doseNumber, scheduleId, productId, cost);
-            return vaccineName + " (dose " + doseNumber + ") recorded."
-                    + (productId != null ? " One dose taken from stock." : "")
-                    + (scheduleId != null ? " Vaccination schedule updated." : "");
+            // A vaccine given here always comes out of this clinic's stock.
+            if (productId == null) {
+                throw new BusinessRuleException("Choose the vaccine product: a dose given here is taken from stock.");
+            }
+            String name;
+            int dose;
+            if (scheduleId != null) {
+                // On a schedule: the schedule already knows the vaccine and which dose this is.
+                VaccinationSchedule schedule = vaccinationService.getSchedule(scheduleId);
+                if (!schedule.getAnimal().getId().equals(animalId)) {
+                    throw new BusinessRuleException("That vaccination schedule belongs to another patient.");
+                }
+                name = schedule.getProtocol().getVaccineName();
+                dose = schedule.getDosesGiven() + 1;
+            } else {
+                if (vaccineName == null || vaccineName.isBlank() || doseNumber == null || doseNumber < 1) {
+                    throw new BusinessRuleException("Enter the vaccine name and dose number, or choose a schedule.");
+                }
+                name = vaccineName.trim();
+                dose = doseNumber;
+            }
+            treatmentService.recordVaccine(me.getId(), recordId, name, dose, scheduleId, productId, cost);
+            return name + " (dose " + dose + ") recorded. One dose taken from stock."
+                    + (scheduleId != null ? " Next due date updated." : "");
         });
     }
 
@@ -223,7 +245,7 @@ public class MedicalWebController {
                              RedirectAttributes redirect) {
         return run(animalId, redirect, () -> {
             var schedule = vaccinationService.recordDose(scheduleId, doseDate);
-            return "Dose recorded. Next one due " + schedule.getNextDue() + ".";
+            return "Dose given elsewhere recorded (no stock used, nothing billed). Next one due " + schedule.getNextDue() + ".";
         });
     }
 

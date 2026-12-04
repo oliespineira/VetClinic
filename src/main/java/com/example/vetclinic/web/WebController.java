@@ -46,6 +46,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Comparator;
@@ -271,23 +272,58 @@ public class WebController {
                 .filter(e -> e.isActive() && e.canTreatAnimals()).toList());
         model.addAttribute("locations", locationRepository.findAll());
         model.addAttribute("types", AppointmentType.values());
-        model.addAttribute("defaultLocation", me.getLocation() == null ? null : me.getLocation().getId());
+        // After a refused booking the form comes back filled in (see book()); otherwise suggest tomorrow at 09:00.
+        if (!model.containsAttribute("booking")) {
+            Long location = me.getLocation() == null ? null : me.getLocation().getId();
+            model.addAttribute("booking", new BookingForm(null, null, location, today.plusDays(1),
+                    DayAvailability.OPENS, 30, AppointmentType.CHECKUP));
+        }
         return "appointments";
+    }
+
+    /** What the receptionist typed in the booking form, kept so a refused booking need not be retyped. */
+    public record BookingForm(String animalId, Long vetId, Long locationId, LocalDate date, LocalTime time,
+                              int durationMinutes, AppointmentType type) {
+    }
+
+    /**
+     * The vet's day, shown inside the booking form while the receptionist picks a time.
+     * Returns only a piece of the page, which the browser puts into the form (see app.js).
+     */
+    @GetMapping("/appointments/availability")
+    public String availability(@RequestParam("vetId") Long vetId,
+                               @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                               @RequestParam(name = "animalId", required = false) String animalId,
+                               @RequestParam(name = "durationMinutes", defaultValue = "30") int durationMinutes,
+                               Model model) {
+        // Start the search earlier so a long appointment from the previous evening is not missed.
+        List<Appointment> around = appointmentService.findBetween(
+                date.atStartOfDay().minusMinutes(AppointmentService.MAX_DURATION_MINUTES),
+                date.plusDays(1).atStartOfDay());
+        model.addAttribute("slots", DayAvailability.of(date, around, vetId, blankToNull(animalId),
+                durationMinutes, LocalDateTime.now(clock)));
+        model.addAttribute("vetId", vetId);
+        model.addAttribute("vetName", employeeRepository.findById(vetId).map(Employee::getName).orElse("This vet"));
+        return "appointments :: availability";
     }
 
     @PostMapping("/appointments")
     public String book(@RequestParam("animalId") String animalId,
                        @RequestParam("vetId") Long vetId,
                        @RequestParam("locationId") Long locationId,
-                       @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
+                       @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                       @RequestParam("time") @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
                        @RequestParam("durationMinutes") int durationMinutes,
                        @RequestParam("type") AppointmentType type,
                        RedirectAttributes redirect) {
         try {
-            Appointment a = appointmentService.book(animalId, vetId, locationId, start, durationMinutes, type);
-            redirect.addFlashAttribute("message", "Booked " + a.getReference() + " for " + a.getAnimal().getName() + ".");
+            Appointment a = appointmentService.book(animalId, vetId, locationId, date.atTime(time), durationMinutes, type);
+            redirect.addFlashAttribute("message", "Booked " + a.getReference() + " for " + a.getAnimal().getName()
+                    + " on " + date + " at " + time + ".");
         } catch (VetClinicException e) {
             redirect.addFlashAttribute("error", e.getMessage());
+            redirect.addFlashAttribute("booking",
+                    new BookingForm(animalId, vetId, locationId, date, time, durationMinutes, type));
         }
         return "redirect:/appointments";
     }
@@ -420,6 +456,10 @@ public class WebController {
 
     private static boolean canReceiveStock(Employee me) {
         return me.getRole() == StaffRole.RECEPTIONIST || me.getRole() == StaffRole.CLINIC_MANAGER;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static Long selectedLocation(Long requested, Employee me, List<Location> locations) {

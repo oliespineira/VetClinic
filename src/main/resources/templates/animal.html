@@ -127,21 +127,24 @@
                 <div class="add-treatment" th:if="${canTreat}">
                     <details class="mini">
                         <summary><svg th:replace="~{layout :: icon('syringe')}"></svg>Give a vaccine</summary>
-                        <form method="post" th:action="@{/records/{id}/vaccines(id=${r.id})}" class="form">
+                        <form method="post" th:action="@{/records/{id}/vaccines(id=${r.id})}" class="form vaccine-form">
                             <input type="hidden" name="animalId" th:value="${animal.id}">
-                            <div class="form-row even">
-                                <label>Vaccine <input name="vaccineName" required placeholder="Rabies"></label>
-                                <label>Dose number <input name="doseNumber" type="number" min="1" value="1" required></label>
-                            </div>
-                            <label>Vaccination schedule <span class="opt">optional: moves the next due date</span>
+                            <label>Vaccine
                                 <select name="vaccinationScheduleId">
-                                    <option value="">None</option>
-                                    <option th:each="s : ${schedules}" th:value="${s.id}" th:text="${s.protocol.vaccineName} + ' (next due ' + ${s.nextDue} + ')'"></option>
+                                    <option th:each="s : ${schedules}" th:value="${s.id}"
+                                            th:attr="data-vaccine=${s.protocol.vaccineName}"
+                                            th:text="${s.protocol.vaccineName} + ' · dose ' + ${s.dosesGiven + 1} + ' · due ' + ${#temporals.format(s.nextDue, 'd MMM yyyy')}"></option>
+                                    <option value="">Another vaccine (not on a schedule)</option>
                                 </select></label>
-                            <label>Product from stock <span class="opt">optional: one dose is taken from stock</span>
-                                <select name="productId">
-                                    <option value="">Not from stock</option>
-                                    <option th:each="p : ${vaccineProducts}" th:value="${p.id}" th:text="${p.name}"></option>
+                            <div class="form-row even" data-unscheduled>
+                                <label>Vaccine name <input name="vaccineName" placeholder="Rabies"></label>
+                                <label>Dose number <input name="doseNumber" type="number" min="1" value="1"></label>
+                            </div>
+                            <label>Product from stock <span class="opt">one dose is taken from this branch's stock</span>
+                                <select name="productId" required>
+                                    <option value="" th:if="${vaccineProducts.isEmpty()}">No vaccines in the catalogue</option>
+                                    <option th:each="p : ${vaccineProducts}" th:value="${p.id}" th:text="${p.name}"
+                                            th:attr="data-price=${p.unitPrice}"></option>
                                 </select></label>
                             <label>Cost (€) <input name="cost" type="number" min="0" step="0.01" required placeholder="18.50"></label>
                             <button class="btn btn-primary btn-sm" type="submit">Record vaccine</button>
@@ -212,13 +215,20 @@
                         </div>
                         <span class="status" th:classappend="${s.nextDue.isBefore(today)} ? 's-warn' : 's-info'"
                               th:text="(${s.nextDue.isBefore(today)} ? 'Overdue ' : 'Due ') + ${#temporals.format(s.nextDue, 'd MMM yyyy')}"></span>
-                        <form method="post" th:action="@{/schedules/{id}/doses(id=${s.id})}" class="inline-form dose-form">
-                            <input type="hidden" name="animalId" th:value="${animal.id}">
-                            <input name="doseDate" type="date" required th:value="${today}" th:max="${today}" aria-label="Dose date">
-                            <button class="btn btn-soft btn-sm" type="submit">Dose given</button>
-                        </form>
+                        <details class="mini elsewhere">
+                            <summary>Given elsewhere</summary>
+                            <form method="post" th:action="@{/schedules/{id}/doses(id=${s.id})}" class="form">
+                                <input type="hidden" name="animalId" th:value="${animal.id}">
+                                <p class="hint">For a dose given at another clinic. No stock is used and nothing is billed.</p>
+                                <div class="inline-form">
+                                    <input name="doseDate" type="date" required th:value="${today}" th:max="${today}" aria-label="Date of the dose">
+                                    <button class="btn btn-soft btn-sm" type="submit">Record</button>
+                                </div>
+                            </form>
+                        </details>
                     </li>
                 </ul>
+                <p class="hint" th:unless="${schedules.isEmpty()}">To vaccinate here, open a visit and choose <strong>Give a vaccine</strong>.</p>
                 <form method="post" th:action="@{/animals/{id}/schedules(id=${animal.id})}" class="form" th:unless="${protocols.isEmpty()}">
                     <label>Add to a schedule
                         <select name="protocolId">

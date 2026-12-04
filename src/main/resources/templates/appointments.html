@@ -62,37 +62,76 @@
         <aside class="form-card sticky">
             <span class="form-icon"><svg th:replace="~{layout :: icon('calendar')}"></svg></span>
             <h2>Book an appointment</h2>
-            <p class="muted">A vet or a patient can't be booked twice at the same time.</p>
-            <form method="post" th:action="@{/appointments}" class="form">
+            <p class="muted">Pick the vet and the day to see what is already booked.</p>
+            <form method="post" th:action="@{/appointments}" class="form" id="booking-form"
+                  th:attr="data-availability=@{/appointments/availability}">
                 <label>Patient
                     <select name="animalId" required>
-                        <option th:each="a : ${animals}" th:value="${a.id}" th:text="${a.name} + ' (' + ${a.owner.name} + ')'"></option>
+                        <option th:each="a : ${animals}" th:value="${a.id}" th:text="${a.name} + ' (' + ${a.owner.name} + ')'"
+                                th:selected="${a.id == booking.animalId}"></option>
                     </select>
                 </label>
                 <label>Vet
                     <select name="vetId" required>
-                        <option th:each="v : ${vets}" th:value="${v.id}" th:text="${v.name} + ' · ' + ${@ui.role(v.role)}"></option>
+                        <option th:each="v : ${vets}" th:value="${v.id}" th:text="${v.name} + ' · ' + ${@ui.role(v.role)}"
+                                th:selected="${v.id == booking.vetId}"></option>
                     </select>
                 </label>
                 <label>Branch
                     <select name="locationId" required>
-                        <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == defaultLocation}"></option>
+                        <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == booking.locationId}"></option>
                     </select>
                 </label>
                 <label>Type
                     <select name="type">
-                        <option th:each="t : ${types}" th:value="${t}" th:text="${@ui.label(t)}"></option>
+                        <option th:each="t : ${types}" th:value="${t}" th:text="${@ui.label(t)}" th:selected="${t == booking.type}"></option>
                     </select>
                 </label>
-                <div class="form-row">
-                    <label>Start <input name="start" type="datetime-local" required></label>
-                    <label>Minutes <input name="durationMinutes" type="number" min="5" step="5" value="30" required></label>
+                <div class="form-row even">
+                    <label>Day <input name="date" type="date" required th:value="${booking.date}" th:min="${today}"></label>
+                    <label>Minutes <input name="durationMinutes" type="number" min="5" max="480" step="5" required th:value="${booking.durationMinutes}"></label>
                 </div>
+
+                <!-- filled in by app.js with the "availability" fragment below -->
+                <div class="availability-box" id="availability" aria-live="polite"></div>
+
+                <label>Time <input name="time" type="time" step="300" required th:value="${booking.time}"></label>
+                <p class="time-check" id="time-check" hidden></p>
                 <button class="btn btn-primary btn-block" type="submit">Book appointment</button>
             </form>
         </aside>
     </div>
 </main>
 <footer th:replace="~{layout :: footer}"></footer>
+
+<!-- The vet's day, loaded into the booking form while a time is being picked. -->
+<div th:fragment="availability" th:if="${slots != null}" class="availability">
+    <p class="availability-title">
+        <strong th:text="${vetName}">Dr. Carlos Ruiz</strong>
+        <span th:text="${#temporals.format(slots.date, 'EEEE d MMMM')}">Friday 4 December</span>
+    </p>
+    <p class="hint" th:if="${slots.past}">This day has already passed.</p>
+
+    <th:block th:unless="${slots.past}">
+        <p class="availability-label">Already booked</p>
+        <p class="muted small" th:if="${slots.busy.isEmpty()}">Nothing yet: the whole day is free.</p>
+        <ul class="busy-list" th:unless="${slots.busy.isEmpty()}">
+            <li th:each="a : ${slots.busy}">
+                <time th:text="${#temporals.format(a.start, 'HH:mm')} + '–' + ${#temporals.format(a.end, 'HH:mm')}">09:00–09:30</time>
+                <span th:text="${a.animal.name} + ' · ' + ${@ui.label(a.type)}">Luna · Checkup</span>
+                <small th:if="${a.vet.id != vetId}" th:text="'patient, with ' + ${a.vet.name}">patient, with another vet</small>
+            </li>
+        </ul>
+
+        <p class="availability-label">Free</p>
+        <p class="muted small" th:if="${slots.free.isEmpty()}">No free gap long enough on this day. Try another day or vet.</p>
+        <div class="slot-list" th:unless="${slots.free.isEmpty()}">
+            <button type="button" class="slot" th:each="f : ${slots.free}"
+                    th:attr="data-from=${f.from},data-to=${f.to}"
+                    th:text="${#temporals.format(f.from, 'HH:mm')} + '–' + ${#temporals.format(f.to, 'HH:mm')}">09:00–12:00</button>
+        </div>
+        <p class="hint">Click a free time to use it. Opening hours 09:00–20:00.</p>
+    </th:block>
+</div>
 </body>
 </html>
