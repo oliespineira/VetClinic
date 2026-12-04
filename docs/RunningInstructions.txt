@@ -4,8 +4,9 @@ VETCLINIC - RUNNING INSTRUCTIONS
 1. REQUIREMENTS
 ---------------
 - Java 21 (JDK). Check with:  java -version
-  [TODO team: confirm once pom.xml is set to Java 21 and the JAR is tested on Java 21]
 - Nothing else. The database (H2) is built in and runs in memory.
+- Built with Spring Boot 3.5 and Maven (the Maven Wrapper is included, so Maven
+  does not need to be installed).
 
 2. START THE APPLICATION
 ------------------------
@@ -23,14 +24,19 @@ To run the unit tests:
 
 3. WHERE TO OPEN IT
 -------------------
-- The application is a REST API on port 8080:  http://localhost:8080
-- All endpoints are under /api, for example:   http://localhost:8080/api/medical-records/1
+- Swagger UI (easiest way to try the API in a browser):
+      http://localhost:8080/swagger-ui.html
+  Click "Authorize", log in with one of the accounts below, then use
+  "Try it out" on any endpoint. To switch role: Authorize -> Logout -> log in again.
+- The REST API itself is on port 8080, under /api, for example:
+      http://localhost:8080/api/medical-records/1
 - If port 8080 is busy, start it on another port:
-    java -jar TeamName_VetClinic.jar --server.port=8081
+      java -jar TeamName_VetClinic.jar --server.port=8081
 
 4. LOGINS (one per role)
 ------------------------
-Every request needs a login (HTTP Basic). In Postman: Authorization tab -> Basic Auth.
+Every API request needs a login (HTTP Basic). In Swagger: the Authorize button.
+In Postman: Authorization tab -> Basic Auth.
 With curl:  curl -u EMAIL:PASSWORD http://localhost:8080/api/...
 
     Role             Email                         Password
@@ -45,21 +51,34 @@ With curl:  curl -u EMAIL:PASSWORD http://localhost:8080/api/...
 - Clinic "PawCare Veterinary Group" with two locations: Madrid Centro and Madrid Norte.
 - The four employees above, all working at Madrid Centro.
 - Owner Jane Doe (OWN-0001) and her dog Rex (PET-0001).
-  [TODO Person 1: replace with the full clients and animals sample data]
-- [TODO Person 1: products and stock]
+- Products and stock at Madrid Centro:
+    1  Rabies vaccine          prescription only   two batches; the one expiring sooner is used first
+    2  Amoxicillin 250 mg      prescription only   one expired batch (never used) -> low on stock
+    3  Flea and tick collar    over the counter
+  (product ids are 1, 2 and 3 in this order)
 - [TODO Person 4: invoices / payments, if any]
 All names and data are invented.
 
-Suggested scenario to try (as the surgeon / reception / manager):
-  1. As vet:       POST /api/medical-records  {"animalId":"PET-0001","weightKg":12.5,"diagnosis":"Torn knee ligament"}
-  2. As surgeon:   POST /api/medical-records/1/surgeries  {"procedure":"Knee ligament repair","estimatedCost":300.00}
-  3. As surgeon:   POST /api/surgeries/1/complete  -> rejected: no signed consent
-  4. As reception: POST /api/surgeries/1/consent  {"accepted":true}
-  5. As surgeon:   POST /api/surgeries/1/complete  {"finalCost":340.00,"followUpStart":"2026-12-15T10:00:00","followUpMinutes":30}
-                   -> completed, follow-up appointment created
-  6. As manager:   GET /api/audit  -> shows the cost and status changes
+Suggested scenario to try (in Swagger, switching login with Authorize):
+  1. As vet:       POST /api/medical-records
+                   {"animalId":"PET-0001","weightKg":12.5,"diagnosis":"Torn knee ligament"}
+  2. As vet:       POST /api/medical-records/1/surgeries
+                   {"procedure":"Knee ligament repair","estimatedCost":300.00}
+                   -> 403: only a surgeon can operate
+  3. As surgeon:   the same request -> 201, surgery planned
+  4. As surgeon:   POST /api/surgeries/1/complete
+                   {"finalCost":340.00,"followUpStart":"2026-12-15T10:00:00","followUpMinutes":30}
+                   -> 400: no signed consent yet
+  5. As reception: POST /api/surgeries/1/consent  {"accepted":true}
+  6. As surgeon:   repeat step 4 -> 200, completed, follow-up appointment created
+  7. As reception: POST /api/medical-records/1/medications
+                   {"medicineName":"Amoxicillin","dosePerKgMg":10,"durationDays":7,"productId":2,"cost":12.00}
+                   -> 403: prescription-only product needs a vet
+  8. As vet:       the same request -> 201, dose 125.00 mg (10 mg/kg x 12.5 kg), stock reduced
+  9. As manager:   GET /api/audit -> the cost and status changes, with who and when
+Note: followUpStart must be a date in the future; change it if needed.
 
 6. DATABASE
 -----------
-No setup needed. The JAR uses an in-memory H2 database, created at startup.
-Note: data is reset every time the application restarts.
+No setup needed. The application uses an in-memory H2 database, created at startup.
+Data is reset every time the application restarts.
