@@ -20,7 +20,10 @@ class FinanceAccess {
     }
 
     Employee receptionist(Long actorId) {
-        Employee actor = employee(actorId);
+        return requireReceptionist(employee(actorId));
+    }
+
+    Employee requireReceptionist(Employee actor) {
         if (actor.getRole() != StaffRole.RECEPTIONIST || actor.getLocation() == null) {
             throw new UnauthorizedActionException("This action requires a receptionist assigned to a location");
         }

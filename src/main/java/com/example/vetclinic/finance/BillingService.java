@@ -122,8 +122,8 @@ public class BillingService {
         if (actor instanceof ClinicManager manager && manager.getClinic() != null) {
             results = invoices.findByClientIdAndLocationClinicIdOrderByIdDesc(clientId, manager.getClinic().getId());
         } else {
-            actor = access.receptionist(actorId);
-            results = invoices.findByClientIdAndLocationIdOrderByIdDesc(clientId, actor.getLocation().getId());
+            Location location = access.requireReceptionist(actor).getLocation();
+            results = invoices.findByClientIdAndLocationIdOrderByIdDesc(clientId, location.getId());
         }
         return results.stream().map(InvoiceResponse::from).toList();
     }

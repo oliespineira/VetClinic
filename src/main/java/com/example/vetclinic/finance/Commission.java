@@ -50,13 +50,14 @@ public class Commission {
     }
 
     Commission(Treatment treatment, Location location, CommissionRuleType ruleType, BigDecimal ruleValue,
-               BigDecimal amount, LocalDate paymentDate) {
+               LocalDate paymentDate) {
+        PaymentRule rule = ruleType.createRule(ruleValue);
         this.treatment = treatment;
         this.location = location;
         this.ruleType = ruleType;
-        this.ruleValue = Money.amount(ruleValue);
+        this.ruleValue = ruleValue.setScale(2);
         this.treatmentCost = Money.amount(treatment.getCost());
-        this.amount = Money.amount(amount);
+        this.amount = rule.calculate(treatmentCost);
         this.paymentDate = paymentDate;
     }
 

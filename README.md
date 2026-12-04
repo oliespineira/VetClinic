@@ -13,7 +13,7 @@ java -jar target/VetClinic-0.0.1-SNAPSHOT.jar
 
 On Windows use `mvnw.cmd clean verify`. If you already have the packaged JAR, run it directly with Java 21.
 
-Open [Swagger UI](http://localhost:8080/swagger-ui.html) and sign in with one of the sample employees in the [user guide](docs/USER_GUIDE.md). See the [running instructions](docs/RunningInstructions.txt) for the sample medical and billing flows.
+Open [Swagger UI](http://localhost:8080/swagger-ui.html) and sign in with one of the sample employees in the [user guide](docs/USER_GUIDE.md).
 
 ## Finance endpoints
 
@@ -29,6 +29,8 @@ Open [Swagger UI](http://localhost:8080/swagger-ui.html) and sign in with one of
 | View the dashboard or a monthly report | `GET /api/reports/dashboard` or `GET /api/reports/monthly?month=YYYY-MM` | Clinic manager |
 
 An estimate of €450 shows a warning if the client budget is €400. After a manager raises the limit to €450, a receptionist can bill a €300 surgery and a €150 medication. Recording a €250 payment leaves €200 outstanding. The [finance report section](docs/FINANCE_REPORT.md) explains the calculation and how it is tested.
+
+The [beta presentation](docs/VetClinic-Presentation-Beta.pptx) includes a demo walkthrough.
 
 ## Tests and coverage
 

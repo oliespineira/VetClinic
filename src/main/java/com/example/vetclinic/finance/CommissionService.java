@@ -53,11 +53,8 @@ public class CommissionService {
             throw new ConflictException("A commission has already been recorded for treatment " + treatmentId);
         }
 
-        PaymentRule rule = type.createRule(value);
-        BigDecimal amount = rule.calculate(Money.amount(treatment.getCost()));
-        Commission commission = commissions.save(new Commission(treatment, location, type, value,
-                amount, LocalDate.now(clock)));
-        audit.record(manager, "Commission", commission.getId(), "amount", null, amount);
+        Commission commission = commissions.save(new Commission(treatment, location, type, value, LocalDate.now(clock)));
+        audit.record(manager, "Commission", commission.getId(), "amount", null, commission.getAmount());
         return CommissionResponse.from(commission);
     }
 

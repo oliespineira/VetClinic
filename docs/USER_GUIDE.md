@@ -44,7 +44,7 @@ Everything a general vet can do, plus surgery:
     - All changes, newest first: `GET /api/audit`
     - History of one record: `GET /api/audit/Surgery/1`
 - Set client budgets, record vet commissions and operating expenses, and open the clinic dashboard and monthly report.
-- [TODO Person 1: low-stock alerts]
+- View low-stock products by location with `GET /api/inventory/locations/{locationId}/low-stock`.
 
 ## 3. Common errors
 | Status | Meaning | Example |
@@ -72,3 +72,20 @@ Everything a general vet can do, plus surgery:
 - Use `POST /api/commissions` with `treatmentId`, `ruleType`, and `value` to record a payout on a completed vet treatment. `PERCENTAGE` uses a rate from 0 to 100. `FIXED_FEE` uses an amount in euros.
 - Use `POST /api/expenses` with `locationId`, `reference` (a UUID), `description`, `amount`, and `date` to record a clinic expense.
 - Open `GET /api/reports/dashboard` for current-month figures, outstanding invoices, and low stock. Use `GET /api/reports/monthly?month=2026-12` to review a specific month.
+
+### Try a partial payment
+
+1. Complete a €300 treatment for `PET-0001`. Copy the treatment ID from the response.
+2. As receptionist, send the following body to `POST /api/invoices`. Replace `1` with the treatment ID.
+
+   ```json
+   {"clientId":"OWN-0001","reference":"ed726490-b5eb-4bc4-86bc-c189b173da91","treatmentIds":[1]}
+   ```
+
+3. Send this payment to `POST /api/invoices/{id}/payments` using the ID of the new invoice.
+
+   ```json
+   {"reference":"165739c4-5c0b-464c-b922-c4e83664e771","amount":250.00,"method":"CARD"}
+   ```
+
+4. The invoice shows €250 paid and €50 outstanding. Use new UUIDs for new invoices and payments.
