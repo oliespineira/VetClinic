@@ -79,6 +79,8 @@
     </dependencies>
 
     <build>
+        <!-- The JAR we hand in: target/team05_VetClinic.jar -->
+        <finalName>team05_VetClinic</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
