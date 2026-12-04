@@ -164,10 +164,11 @@ public class MedicalWebController {
     }
 
     @PostMapping("/surgeries/{id}/consent")
-    public String consent(@PathVariable("id") Long surgeryId, @RequestParam("animalId") String animalId,
+    public String consent(@PathVariable("id") Long surgeryId, @ModelAttribute("me") Employee me,
+                          @RequestParam("animalId") String animalId,
                           @RequestParam("accepted") boolean accepted, RedirectAttributes redirect) {
         return run(animalId, redirect, () -> {
-            treatmentService.signConsent(surgeryId, accepted);
+            treatmentService.signConsent(me.getId(), surgeryId, accepted);
             return accepted ? "Consent signed by the owner." : "The owner refused consent.";
         });
     }

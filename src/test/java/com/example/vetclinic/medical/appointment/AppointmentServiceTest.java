@@ -11,7 +11,9 @@ import com.example.vetclinic.franchise.Employee;
 import com.example.vetclinic.franchise.EmployeeRepository;
 import com.example.vetclinic.franchise.Location;
 import com.example.vetclinic.franchise.LocationRepository;
+import com.example.vetclinic.franchise.Receptionist;
 import com.example.vetclinic.franchise.VetGeneral;
+import com.example.vetclinic.franchise.VetSurgeon;
 import com.example.vetclinic.medical.appointment.exception.AppointmentConflictException;
 import com.example.vetclinic.medical.appointment.exception.AppointmentNotFoundException;
 import com.example.vetclinic.medical.appointment.exception.InvalidAppointmentException;
@@ -130,6 +132,39 @@ class AppointmentServiceTest {
                 rex.getId(), vet.getId(), location.getId(), TEN_AM,
                 AppointmentService.MAX_DURATION_MINUTES + 1, AppointmentType.CHECKUP));
         verifyNoInteractions(animalRepository, appointmentRepository);
+    }
+
+    @Test
+    void surgeryAppointmentWithAGeneralVetIsRejected() {
+        stubLookups(rex, vet);
+
+        InvalidAppointmentException e = assertThrows(InvalidAppointmentException.class, () -> appointmentService.book(
+                rex.getId(), vet.getId(), location.getId(), TEN_AM, 90, AppointmentType.SURGERY));
+
+        assertThat(e.getMessage()).contains("surgeon");
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void surgeryAppointmentWithASurgeonIsBooked() {
+        VetSurgeon surgeon = new VetSurgeon(3L, "Dr Wilson", "wilson@clinic.com");
+        stubLookups(rex, surgeon);
+        when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Appointment booked = appointmentService.book(
+                rex.getId(), surgeon.getId(), location.getId(), TEN_AM, 90, AppointmentType.SURGERY);
+
+        assertThat(booked.getType()).isEqualTo(AppointmentType.SURGERY);
+    }
+
+    @Test
+    void receptionistCannotBeBookedAsTheVet() {
+        Receptionist receptionist = new Receptionist(4L, "Lucia Moreno", "reception@clinic.com");
+        stubLookups(rex, receptionist);
+
+        assertThrows(InvalidAppointmentException.class, () -> appointmentService.book(
+                rex.getId(), receptionist.getId(), location.getId(), TEN_AM, 30, AppointmentType.CHECKUP));
+        verify(appointmentRepository, never()).save(any());
     }
 
     @Test

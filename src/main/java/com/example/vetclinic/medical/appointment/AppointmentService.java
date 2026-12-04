@@ -56,6 +56,7 @@ public class AppointmentService {
                 .orElseThrow(() -> new NotFoundException("Vet not found: " + vetId));
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new NotFoundException("Location not found: " + locationId));
+        requireRightVet(vet, type);
 
         Appointment appointment = new Appointment(animal, vet, location, start, durationMinutes, type);
         checkForConflicts(appointment, start, appointment.getEnd());
@@ -157,6 +158,22 @@ public class AppointmentService {
                 .filter(a -> candidate.getId() == null || !Objects.equals(a.getId(), candidate.getId()))
                 .filter(a -> a.overlaps(start, end))
                 .findFirst();
+    }
+
+    /**
+     * Appointments are only booked with vets, and a surgery appointment only with a
+     * VetSurgeon. The employee answers the question itself (canTreatAnimals,
+     * canPerformSurgery), so there is no instanceof check here.
+     */
+    private void requireRightVet(Employee vet, AppointmentType type) {
+        if (!vet.canTreatAnimals()) {
+            throw new InvalidAppointmentException(
+                    vet.getName() + " (" + vet.getRole() + ") is not a vet and cannot be booked for appointments");
+        }
+        if (type == AppointmentType.SURGERY && !vet.canPerformSurgery()) {
+            throw new InvalidAppointmentException(
+                    "Surgery appointments need a surgeon, but " + vet.getName() + " is " + vet.getRole());
+        }
     }
 
     private void validateDuration(int durationMinutes) {

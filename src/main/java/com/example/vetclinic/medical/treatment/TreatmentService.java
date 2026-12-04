@@ -176,12 +176,20 @@ public class TreatmentService {
         return surgeryRepository.save(surgery);
     }
 
-    /** Records the owner's answer. The owner is taken from the animal, not passed in. */
-    public Surgery signConsent(Long surgeryId, boolean accepted) {
+    /**
+     * Records the owner's answer. The owner is taken from the animal, not passed in.
+     * Any employee can record it (often the receptionist collects the signature);
+     * consent is an approval, so who recorded it and the answer go in the audit log.
+     */
+    public Surgery signConsent(Long actorId, Long surgeryId, boolean accepted) {
+        Employee actor = findEmployee(actorId);
         Surgery surgery = findSurgery(surgeryId);
         requireStatus(surgery, SurgeryStatus.PLANNED, "sign consent for");
         ConsentForm form = new ConsentForm(surgery.getMedicalRecord().getAnimal().getOwner(),
                 accepted, LocalDateTime.now(clock));
+
+        auditService.record(actor, "Surgery", surgery.getId(), "consent",
+                consentAnswer(surgery.getConsentForm()), consentAnswer(form));
         surgery.attachConsent(form);
         return surgeryRepository.save(surgery);
     }
@@ -197,6 +205,7 @@ public class TreatmentService {
         Surgery surgery = findSurgery(surgeryId);
         requireStatus(surgery, SurgeryStatus.PLANNED, "complete");
         requireAllowed(actor, surgery);
+        requireOwnCase(actor, surgery, "complete");
         if (!surgery.hasValidConsent()) {
             throw new ConsentRequiredException(surgeryId);
         }
@@ -218,6 +227,7 @@ public class TreatmentService {
         Surgery surgery = findSurgery(surgeryId);
         requireStatus(surgery, SurgeryStatus.PLANNED, "cancel");
         requireAllowed(actor, surgery);
+        requireOwnCase(actor, surgery, "cancel");
 
         auditService.record(actor, "Surgery", surgery.getId(), "status",
                 surgery.getStatus(), SurgeryStatus.CANCELLED);
@@ -227,7 +237,10 @@ public class TreatmentService {
 
     // ------------------------------------------------------------------ costs
 
-    /** Corrects the cost of any treatment. Receptionists cannot; every change is audited. */
+    /**
+     * Corrects the cost of a treatment. Receptionists cannot; a vet can only correct
+     * their own cases; the clinic manager can correct any. Every change is audited.
+     */
     public Treatment changeCost(Long actorId, Long treatmentId, BigDecimal newCost) {
         Employee actor = findEmployee(actorId);
         if (actor.getRole() == StaffRole.RECEPTIONIST) {
@@ -235,6 +248,9 @@ public class TreatmentService {
         }
         Treatment treatment = treatmentRepository.findById(treatmentId)
                 .orElseThrow(() -> new TreatmentNotFoundException(treatmentId));
+        if (actor.getRole() != StaffRole.CLINIC_MANAGER) {
+            requireOwnCase(actor, treatment, "change the cost of");
+        }
 
         auditService.record(actor, treatment.getClass().getSimpleName(), treatment.getId(),
                 "cost", treatment.getCost(), newCost);
@@ -243,6 +259,22 @@ public class TreatmentService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** A vet can only change treatments they performed themselves (their own cases). */
+    private void requireOwnCase(Employee actor, Treatment treatment, String action) {
+        Employee performer = treatment.getPerformedBy();
+        if (!performer.getId().equals(actor.getId())) {
+            throw new UnauthorizedActionException(actor.getName() + " cannot " + action + " treatment "
+                    + treatment.getId() + ": it is " + performer.getName() + "'s case");
+        }
+    }
+
+    private static String consentAnswer(ConsentForm form) {
+        if (form == null) {
+            return null;
+        }
+        return form.isAccepted() ? "ACCEPTED" : "REFUSED";
+    }
 
     private void requireAllowed(Employee actor, Treatment treatment) {
         if (!treatment.canBePerformedBy(actor)) {

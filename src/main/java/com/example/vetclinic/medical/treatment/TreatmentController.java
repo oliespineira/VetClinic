@@ -93,9 +93,9 @@ public class TreatmentController {
     }
 
     @PostMapping("/surgeries/{id}/consent")
-    public TreatmentResponse signConsent(@PathVariable Long id,
+    public TreatmentResponse signConsent(@AuthenticationPrincipal EmployeeUserDetails me, @PathVariable Long id,
                                          @Valid @RequestBody TreatmentRequests.SignConsent request) {
-        return TreatmentResponse.from(treatmentService.signConsent(id, request.accepted()));
+        return TreatmentResponse.from(treatmentService.signConsent(me.getEmployeeId(), id, request.accepted()));
     }
 
     @PostMapping("/surgeries/{id}/complete")
