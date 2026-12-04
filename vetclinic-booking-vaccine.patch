@@ -1,0 +1,677 @@
+diff --git a/src/main/java/com/example/vetclinic/web/DayAvailability.java b/src/main/java/com/example/vetclinic/web/DayAvailability.java
+new file mode 100644
+index 0000000..c9f89cc
+--- /dev/null
++++ b/src/main/java/com/example/vetclinic/web/DayAvailability.java
+@@ -0,0 +1,90 @@
++package com.example.vetclinic.web;
++
++import com.example.vetclinic.medical.appointment.Appointment;
++import com.example.vetclinic.medical.appointment.AppointmentStatus;
++
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++import java.time.LocalTime;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Objects;
++
++/**
++ * What the booking form shows before an appointment is booked: the appointments that
++ * already take up the vet's (or the patient's) day, and the free gaps that are long
++ * enough for the new appointment.
++ * <p>
++ * This is only a guide for the receptionist. The real check is still
++ * {@code AppointmentService.checkForConflicts}, which runs when the booking is saved.
++ */
++public record DayAvailability(LocalDate date, boolean past, List<Appointment> busy, List<FreeSlot> free) {
++
++    /** Opening hours used to suggest free times. */
++    public static final LocalTime OPENS = LocalTime.of(9, 0);
++    public static final LocalTime CLOSES = LocalTime.of(20, 0);
++
++    /** A free gap in the day, from one time to another. */
++    public record FreeSlot(LocalTime from, LocalTime to) {
++    }
++
++    /**
++     * @param appointments every appointment around that day (any vet, any animal)
++     * @param vetId        the vet being booked
++     * @param animalId     the patient being booked, or null if not chosen yet
++     * @param minutes      length of the new appointment
++     * @param now          current time, so free times already in the past are not offered
++     */
++    public static DayAvailability of(LocalDate date, List<Appointment> appointments, Long vetId,
++                                     String animalId, int minutes, LocalDateTime now) {
++        LocalDateTime dayOpens = date.atTime(OPENS);
++        LocalDateTime dayCloses = date.atTime(CLOSES);
++
++        // Same rule as AppointmentService: cancelled and no-show slots are free again.
++        List<Appointment> busy = appointments.stream()
++                .filter(a -> a.getStatus() == AppointmentStatus.SCHEDULED
++                        || a.getStatus() == AppointmentStatus.COMPLETED)
++                .filter(a -> Objects.equals(a.getVet().getId(), vetId)
++                        || (animalId != null && Objects.equals(a.getAnimal().getId(), animalId)))
++                .filter(a -> a.overlaps(date.atStartOfDay(), date.plusDays(1).atStartOfDay()))
++                .sorted(Comparator.comparing(Appointment::getStart))
++                .toList();
++
++        boolean past = date.isBefore(now.toLocalDate());
++        List<FreeSlot> free = new ArrayList<>();
++        if (!past && minutes > 0) {
++            // Walk through the day: every gap between two busy blocks is a free slot.
++            LocalDateTime cursor = later(dayOpens, roundUpToQuarter(now));
++            for (Appointment a : busy) {
++                addIfLongEnough(free, cursor, earlier(a.getStart(), dayCloses), minutes);
++                cursor = later(cursor, a.getEnd());
++            }
++            addIfLongEnough(free, cursor, dayCloses, minutes);
++        }
++        return new DayAvailability(date, past, busy, free);
++    }
++
++    private static void addIfLongEnough(List<FreeSlot> free, LocalDateTime from, LocalDateTime to, int minutes) {
++        if (!from.plusMinutes(minutes).isAfter(to)) {
++            free.add(new FreeSlot(from.toLocalTime(), to.toLocalTime()));
++        }
++    }
++
++    private static LocalDateTime roundUpToQuarter(LocalDateTime time) {
++        LocalDateTime whole = time.withSecond(0).withNano(0);
++        int extra = (15 - whole.getMinute() % 15) % 15;
++        if (extra == 0 && whole.isBefore(time)) {
++            extra = 15;
++        }
++        return whole.plusMinutes(extra);
++    }
++
++    private static LocalDateTime later(LocalDateTime a, LocalDateTime b) {
++        return a.isAfter(b) ? a : b;
++    }
++
++    private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
++        return a.isBefore(b) ? a : b;
++    }
++}
+diff --git a/src/main/java/com/example/vetclinic/web/MedicalWebController.java b/src/main/java/com/example/vetclinic/web/MedicalWebController.java
+index a0976d3..269d465 100644
+--- a/src/main/java/com/example/vetclinic/web/MedicalWebController.java
++++ b/src/main/java/com/example/vetclinic/web/MedicalWebController.java
+@@ -2,6 +2,7 @@ package com.example.vetclinic.web;
+ 
+ import com.example.vetclinic.clientsandpatients.Animal;
+ import com.example.vetclinic.clientsandpatients.AnimalService;
++import com.example.vetclinic.common.exception.BusinessRuleException;
+ import com.example.vetclinic.common.exception.VetClinicException;
+ import com.example.vetclinic.finance.CommissionRuleType;
+ import com.example.vetclinic.finance.CommissionService;
+@@ -13,6 +14,7 @@ import com.example.vetclinic.inventory.ProductType;
+ import com.example.vetclinic.medical.appointment.AppointmentService;
+ import com.example.vetclinic.medical.treatment.TreatmentService;
+ import com.example.vetclinic.medical.treatment.dto.MedicalRecordResponse;
++import com.example.vetclinic.medical.vaccination.VaccinationSchedule;
+ import com.example.vetclinic.medical.vaccination.VaccinationService;
+ import org.springframework.format.annotation.DateTimeFormat;
+ import org.springframework.stereotype.Controller;
+@@ -99,17 +101,37 @@ public class MedicalWebController {
+     @PostMapping("/records/{recordId}/vaccines")
+     public String vaccine(@PathVariable("recordId") Long recordId, @ModelAttribute("me") Employee me,
+                           @RequestParam("animalId") String animalId,
+-                          @RequestParam("vaccineName") String vaccineName,
+-                          @RequestParam("doseNumber") int doseNumber,
+                           @RequestParam(name = "vaccinationScheduleId", required = false) Long scheduleId,
++                          @RequestParam(name = "vaccineName", required = false) String vaccineName,
++                          @RequestParam(name = "doseNumber", required = false) Integer doseNumber,
+                           @RequestParam(name = "productId", required = false) Long productId,
+                           @RequestParam("cost") BigDecimal cost,
+                           RedirectAttributes redirect) {
+         return run(animalId, redirect, () -> {
+-            treatmentService.recordVaccine(me.getId(), recordId, vaccineName, doseNumber, scheduleId, productId, cost);
+-            return vaccineName + " (dose " + doseNumber + ") recorded."
+-                    + (productId != null ? " One dose taken from stock." : "")
+-                    + (scheduleId != null ? " Vaccination schedule updated." : "");
++            // A vaccine given here always comes out of this clinic's stock.
++            if (productId == null) {
++                throw new BusinessRuleException("Choose the vaccine product: a dose given here is taken from stock.");
++            }
++            String name;
++            int dose;
++            if (scheduleId != null) {
++                // On a schedule: the schedule already knows the vaccine and which dose this is.
++                VaccinationSchedule schedule = vaccinationService.getSchedule(scheduleId);
++                if (!schedule.getAnimal().getId().equals(animalId)) {
++                    throw new BusinessRuleException("That vaccination schedule belongs to another patient.");
++                }
++                name = schedule.getProtocol().getVaccineName();
++                dose = schedule.getDosesGiven() + 1;
++            } else {
++                if (vaccineName == null || vaccineName.isBlank() || doseNumber == null || doseNumber < 1) {
++                    throw new BusinessRuleException("Enter the vaccine name and dose number, or choose a schedule.");
++                }
++                name = vaccineName.trim();
++                dose = doseNumber;
++            }
++            treatmentService.recordVaccine(me.getId(), recordId, name, dose, scheduleId, productId, cost);
++            return name + " (dose " + dose + ") recorded. One dose taken from stock."
++                    + (scheduleId != null ? " Next due date updated." : "");
+         });
+     }
+ 
+@@ -223,7 +245,7 @@ public class MedicalWebController {
+                              RedirectAttributes redirect) {
+         return run(animalId, redirect, () -> {
+             var schedule = vaccinationService.recordDose(scheduleId, doseDate);
+-            return "Dose recorded. Next one due " + schedule.getNextDue() + ".";
++            return "Dose given elsewhere recorded (no stock used, nothing billed). Next one due " + schedule.getNextDue() + ".";
+         });
+     }
+ 
+diff --git a/src/main/java/com/example/vetclinic/web/WebController.java b/src/main/java/com/example/vetclinic/web/WebController.java
+index af00aee..ba16dfc 100644
+--- a/src/main/java/com/example/vetclinic/web/WebController.java
++++ b/src/main/java/com/example/vetclinic/web/WebController.java
+@@ -46,6 +46,7 @@ import java.math.BigDecimal;
+ import java.time.Clock;
+ import java.time.LocalDate;
+ import java.time.LocalDateTime;
++import java.time.LocalTime;
+ import java.util.ArrayList;
+ import java.util.HashSet;
+ import java.util.Comparator;
+@@ -271,23 +272,58 @@ public class WebController {
+                 .filter(e -> e.isActive() && e.canTreatAnimals()).toList());
+         model.addAttribute("locations", locationRepository.findAll());
+         model.addAttribute("types", AppointmentType.values());
+-        model.addAttribute("defaultLocation", me.getLocation() == null ? null : me.getLocation().getId());
++        // After a refused booking the form comes back filled in (see book()); otherwise suggest tomorrow at 09:00.
++        if (!model.containsAttribute("booking")) {
++            Long location = me.getLocation() == null ? null : me.getLocation().getId();
++            model.addAttribute("booking", new BookingForm(null, null, location, today.plusDays(1),
++                    DayAvailability.OPENS, 30, AppointmentType.CHECKUP));
++        }
+         return "appointments";
+     }
+ 
++    /** What the receptionist typed in the booking form, kept so a refused booking need not be retyped. */
++    public record BookingForm(String animalId, Long vetId, Long locationId, LocalDate date, LocalTime time,
++                              int durationMinutes, AppointmentType type) {
++    }
++
++    /**
++     * The vet's day, shown inside the booking form while the receptionist picks a time.
++     * Returns only a piece of the page, which the browser puts into the form (see app.js).
++     */
++    @GetMapping("/appointments/availability")
++    public String availability(@RequestParam("vetId") Long vetId,
++                               @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
++                               @RequestParam(name = "animalId", required = false) String animalId,
++                               @RequestParam(name = "durationMinutes", defaultValue = "30") int durationMinutes,
++                               Model model) {
++        // Start the search earlier so a long appointment from the previous evening is not missed.
++        List<Appointment> around = appointmentService.findBetween(
++                date.atStartOfDay().minusMinutes(AppointmentService.MAX_DURATION_MINUTES),
++                date.plusDays(1).atStartOfDay());
++        model.addAttribute("slots", DayAvailability.of(date, around, vetId, blankToNull(animalId),
++                durationMinutes, LocalDateTime.now(clock)));
++        model.addAttribute("vetId", vetId);
++        model.addAttribute("vetName", employeeRepository.findById(vetId).map(Employee::getName).orElse("This vet"));
++        return "appointments :: availability";
++    }
++
+     @PostMapping("/appointments")
+     public String book(@RequestParam("animalId") String animalId,
+                        @RequestParam("vetId") Long vetId,
+                        @RequestParam("locationId") Long locationId,
+-                       @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
++                       @RequestParam("date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
++                       @RequestParam("time") @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
+                        @RequestParam("durationMinutes") int durationMinutes,
+                        @RequestParam("type") AppointmentType type,
+                        RedirectAttributes redirect) {
+         try {
+-            Appointment a = appointmentService.book(animalId, vetId, locationId, start, durationMinutes, type);
+-            redirect.addFlashAttribute("message", "Booked " + a.getReference() + " for " + a.getAnimal().getName() + ".");
++            Appointment a = appointmentService.book(animalId, vetId, locationId, date.atTime(time), durationMinutes, type);
++            redirect.addFlashAttribute("message", "Booked " + a.getReference() + " for " + a.getAnimal().getName()
++                    + " on " + date + " at " + time + ".");
+         } catch (VetClinicException e) {
+             redirect.addFlashAttribute("error", e.getMessage());
++            redirect.addFlashAttribute("booking",
++                    new BookingForm(animalId, vetId, locationId, date, time, durationMinutes, type));
+         }
+         return "redirect:/appointments";
+     }
+@@ -422,6 +458,10 @@ public class WebController {
+         return me.getRole() == StaffRole.RECEPTIONIST || me.getRole() == StaffRole.CLINIC_MANAGER;
+     }
+ 
++    private static String blankToNull(String value) {
++        return value == null || value.isBlank() ? null : value;
++    }
++
+     private static Long selectedLocation(Long requested, Employee me, List<Location> locations) {
+         if (requested != null) {
+             return requested;
+diff --git a/src/main/resources/static/css/app.css b/src/main/resources/static/css/app.css
+index c2dc35e..ed2d812 100644
+--- a/src/main/resources/static/css/app.css
++++ b/src/main/resources/static/css/app.css
+@@ -36,6 +36,7 @@
+ }
+ 
+ * { box-sizing: border-box; }
++[hidden] { display: none !important; }
+ html { -webkit-text-size-adjust: 100%; }
+ body { margin: 0; background: var(--bg); color: var(--ink); font: 500 15px/1.5 "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif; }
+ h1, h2, h3, p { margin: 0; }
+@@ -350,7 +351,10 @@ details.mini > form { padding: 0 12px 12px; }
+ .btn-link.danger:hover { background: var(--orange-50); }
+ .schedules { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+ .schedules li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px; border-radius: 14px; background: var(--blue-50); }
+-.schedules .dose-form { flex-basis: 100%; }
++.schedules .elsewhere { flex-basis: 100%; }
++.schedules .elsewhere summary { color: var(--ink-2); }
++.schedules .elsewhere .hint { margin: 0; }
++.schedules .elsewhere .inline-form input { flex: 1; min-width: 0; }
+ .form-card .form + form { margin-top: 8px; }
+ @media (max-width: 720px) {
+   .surgery, .actions { padding-left: 0; }
+@@ -428,3 +432,22 @@ details.mini > form { padding: 0 12px 12px; }
+ .panel { overflow-x: auto; }
+ .panel .table { min-width: 560px; }
+ .user-text strong, .user-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
++
++/* Booking form: the vet's day, shown before booking. */
++.availability-box:empty { display: none; }
++.availability { padding: 14px; border-radius: var(--radius-sm); background: var(--tile); }
++.availability-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin: 0 0 6px; font-size: 14px; }
++.availability-title span { color: var(--ink-2); font-weight: 600; }
++.availability-label { margin: 10px 0 6px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
++.availability .small { font-size: 13px; margin: 0; }
++.busy-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
++.busy-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 10px; border-radius: 8px; background: #fff; font-size: 13px; }
++.busy-list time { font-weight: 800; font-variant-numeric: tabular-nums; }
++.busy-list small { color: var(--orange); font-weight: 700; }
++.slot-list { display: flex; flex-wrap: wrap; gap: 6px; }
++.slot { padding: 6px 10px; border: 1.5px solid var(--blue-100); border-radius: 8px; background: #fff; color: var(--blue); font: inherit; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer; }
++.slot:hover, .slot.is-chosen { border-color: var(--blue); background: var(--blue-50); }
++.availability .hint { margin: 8px 0 0; }
++.time-check { margin: -4px 0 0; font-size: 13px; font-weight: 700; }
++.time-check.ok { color: var(--green); }
++.time-check.warn { color: var(--orange); }
+diff --git a/src/main/resources/static/js/app.js b/src/main/resources/static/js/app.js
+index 96f4865..e149683 100644
+--- a/src/main/resources/static/js/app.js
++++ b/src/main/resources/static/js/app.js
+@@ -16,15 +16,84 @@ document.addEventListener("DOMContentLoaded", () => {
+     update();
+   }
+ 
+-  // Booking form: suggest tomorrow at 09:00.
+-  const start = document.querySelector("input[name=start]");
+-  if (start && !start.value) {
+-    const d = new Date();
+-    d.setDate(d.getDate() + 1);
+-    const pad = n => String(n).padStart(2, "0");
+-    start.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
++  // Booking form: show the vet's day (already booked + free times) before booking.
++  const booking = document.getElementById("booking-form");
++  if (booking) {
++    const box = document.getElementById("availability");
++    const check = document.getElementById("time-check");
++    const field = name => booking.querySelector(`[name=${name}]`);
++    const minutesOf = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
++
++    // Says whether the chosen time fits inside one of the free gaps.
++    const checkTime = () => {
++      const slots = [...box.querySelectorAll(".slot")];
++      const time = field("time").value;
++      slots.forEach(s => s.classList.toggle("is-chosen", s.dataset.from === time));
++      if (!time || !box.querySelector(".availability")) { check.hidden = true; return; }
++      const from = minutesOf(time);
++      const to = from + Number(field("durationMinutes").value || 0);
++      const fits = slots.some(s => from >= minutesOf(s.dataset.from) && to <= minutesOf(s.dataset.to));
++      check.hidden = false;
++      check.className = "time-check " + (fits ? "ok" : "warn");
++      check.textContent = fits ? "This time is free." : "This time overlaps a booking or is outside opening hours.";
++    };
++
++    const load = () => {
++      const params = new URLSearchParams({
++        vetId: field("vetId").value,
++        date: field("date").value,
++        animalId: field("animalId").value,
++        durationMinutes: field("durationMinutes").value || "30"
++      });
++      if (!params.get("vetId") || !params.get("date")) { box.innerHTML = ""; checkTime(); return; }
++      fetch(`${booking.dataset.availability}?${params}`, { headers: { "Accept": "text/html" } })
++        .then(response => response.ok ? response.text() : "")
++        .then(html => { box.innerHTML = html; checkTime(); })
++        .catch(() => { box.innerHTML = ""; });
++    };
++
++    // Clicking a free time puts it in the Time field.
++    box.addEventListener("click", event => {
++      const slot = event.target.closest(".slot");
++      if (slot) { field("time").value = slot.dataset.from; checkTime(); }
++    });
++    ["vetId", "date", "animalId", "durationMinutes"].forEach(name => field(name).addEventListener("change", load));
++    field("time").addEventListener("input", checkTime);
++    load();
+   }
+ 
++  // "Give a vaccine": with a schedule chosen, name and dose come from the schedule;
++  // pick the matching product from stock and suggest its price.
++  document.querySelectorAll(".vaccine-form").forEach(vform => {
++    const schedule = vform.querySelector("[name=vaccinationScheduleId]");
++    const unscheduled = vform.querySelector("[data-unscheduled]");
++    const product = vform.querySelector("[name=productId]");
++    const cost = vform.querySelector("[name=cost]");
++    const name = vform.querySelector("[name=vaccineName]");
++
++    const matchProduct = vaccine => {
++      if (!vaccine) return;
++      const match = [...product.options].find(o => o.text.toLowerCase().includes(vaccine.toLowerCase()));
++      if (match) { product.value = match.value; }
++    };
++    const suggestCost = () => {
++      const price = product.selectedOptions[0]?.dataset.price;
++      if (price && !cost.dataset.touched) { cost.value = price; }
++    };
++    const update = () => {
++      const onSchedule = schedule.value !== "";
++      unscheduled.hidden = onSchedule;
++      name.required = !onSchedule;
++      if (onSchedule) { matchProduct(schedule.selectedOptions[0].dataset.vaccine); }
++      suggestCost();
++    };
++    schedule.addEventListener("change", update);
++    name.addEventListener("change", () => { matchProduct(name.value); suggestCost(); });
++    product.addEventListener("change", suggestCost);
++    cost.addEventListener("input", () => { cost.dataset.touched = "yes"; });
++    update();
++  });
++
+   // "Complete surgery": suggest a follow-up one week from now at 10:00.
+   document.querySelectorAll("input[data-default=week]").forEach(input => {
+     const d = new Date();
+diff --git a/src/main/resources/templates/animal.html b/src/main/resources/templates/animal.html
+index 82a6e39..1093dd3 100644
+--- a/src/main/resources/templates/animal.html
++++ b/src/main/resources/templates/animal.html
+@@ -127,21 +127,24 @@
+                 <div class="add-treatment" th:if="${canTreat}">
+                     <details class="mini">
+                         <summary><svg th:replace="~{layout :: icon('syringe')}"></svg>Give a vaccine</summary>
+-                        <form method="post" th:action="@{/records/{id}/vaccines(id=${r.id})}" class="form">
++                        <form method="post" th:action="@{/records/{id}/vaccines(id=${r.id})}" class="form vaccine-form">
+                             <input type="hidden" name="animalId" th:value="${animal.id}">
+-                            <div class="form-row even">
+-                                <label>Vaccine <input name="vaccineName" required placeholder="Rabies"></label>
+-                                <label>Dose number <input name="doseNumber" type="number" min="1" value="1" required></label>
+-                            </div>
+-                            <label>Vaccination schedule <span class="opt">optional: moves the next due date</span>
++                            <label>Vaccine
+                                 <select name="vaccinationScheduleId">
+-                                    <option value="">None</option>
+-                                    <option th:each="s : ${schedules}" th:value="${s.id}" th:text="${s.protocol.vaccineName} + ' (next due ' + ${s.nextDue} + ')'"></option>
++                                    <option th:each="s : ${schedules}" th:value="${s.id}"
++                                            th:attr="data-vaccine=${s.protocol.vaccineName}"
++                                            th:text="${s.protocol.vaccineName} + ' · dose ' + ${s.dosesGiven + 1} + ' · due ' + ${#temporals.format(s.nextDue, 'd MMM yyyy')}"></option>
++                                    <option value="">Another vaccine (not on a schedule)</option>
+                                 </select></label>
+-                            <label>Product from stock <span class="opt">optional: one dose is taken from stock</span>
+-                                <select name="productId">
+-                                    <option value="">Not from stock</option>
+-                                    <option th:each="p : ${vaccineProducts}" th:value="${p.id}" th:text="${p.name}"></option>
++                            <div class="form-row even" data-unscheduled>
++                                <label>Vaccine name <input name="vaccineName" placeholder="Rabies"></label>
++                                <label>Dose number <input name="doseNumber" type="number" min="1" value="1"></label>
++                            </div>
++                            <label>Product from stock <span class="opt">one dose is taken from this branch's stock</span>
++                                <select name="productId" required>
++                                    <option value="" th:if="${vaccineProducts.isEmpty()}">No vaccines in the catalogue</option>
++                                    <option th:each="p : ${vaccineProducts}" th:value="${p.id}" th:text="${p.name}"
++                                            th:attr="data-price=${p.unitPrice}"></option>
+                                 </select></label>
+                             <label>Cost (€) <input name="cost" type="number" min="0" step="0.01" required placeholder="18.50"></label>
+                             <button class="btn btn-primary btn-sm" type="submit">Record vaccine</button>
+@@ -212,13 +215,20 @@
+                         </div>
+                         <span class="status" th:classappend="${s.nextDue.isBefore(today)} ? 's-warn' : 's-info'"
+                               th:text="(${s.nextDue.isBefore(today)} ? 'Overdue ' : 'Due ') + ${#temporals.format(s.nextDue, 'd MMM yyyy')}"></span>
+-                        <form method="post" th:action="@{/schedules/{id}/doses(id=${s.id})}" class="inline-form dose-form">
+-                            <input type="hidden" name="animalId" th:value="${animal.id}">
+-                            <input name="doseDate" type="date" required th:value="${today}" th:max="${today}" aria-label="Dose date">
+-                            <button class="btn btn-soft btn-sm" type="submit">Dose given</button>
+-                        </form>
++                        <details class="mini elsewhere">
++                            <summary>Given elsewhere</summary>
++                            <form method="post" th:action="@{/schedules/{id}/doses(id=${s.id})}" class="form">
++                                <input type="hidden" name="animalId" th:value="${animal.id}">
++                                <p class="hint">For a dose given at another clinic. No stock is used and nothing is billed.</p>
++                                <div class="inline-form">
++                                    <input name="doseDate" type="date" required th:value="${today}" th:max="${today}" aria-label="Date of the dose">
++                                    <button class="btn btn-soft btn-sm" type="submit">Record</button>
++                                </div>
++                            </form>
++                        </details>
+                     </li>
+                 </ul>
++                <p class="hint" th:unless="${schedules.isEmpty()}">To vaccinate here, open a visit and choose <strong>Give a vaccine</strong>.</p>
+                 <form method="post" th:action="@{/animals/{id}/schedules(id=${animal.id})}" class="form" th:unless="${protocols.isEmpty()}">
+                     <label>Add to a schedule
+                         <select name="protocolId">
+diff --git a/src/main/resources/templates/appointments.html b/src/main/resources/templates/appointments.html
+index 41bbc6b..ef6b654 100644
+--- a/src/main/resources/templates/appointments.html
++++ b/src/main/resources/templates/appointments.html
+@@ -62,37 +62,76 @@
+         <aside class="form-card sticky">
+             <span class="form-icon"><svg th:replace="~{layout :: icon('calendar')}"></svg></span>
+             <h2>Book an appointment</h2>
+-            <p class="muted">A vet or a patient can't be booked twice at the same time.</p>
+-            <form method="post" th:action="@{/appointments}" class="form">
++            <p class="muted">Pick the vet and the day to see what is already booked.</p>
++            <form method="post" th:action="@{/appointments}" class="form" id="booking-form"
++                  th:attr="data-availability=@{/appointments/availability}">
+                 <label>Patient
+                     <select name="animalId" required>
+-                        <option th:each="a : ${animals}" th:value="${a.id}" th:text="${a.name} + ' (' + ${a.owner.name} + ')'"></option>
++                        <option th:each="a : ${animals}" th:value="${a.id}" th:text="${a.name} + ' (' + ${a.owner.name} + ')'"
++                                th:selected="${a.id == booking.animalId}"></option>
+                     </select>
+                 </label>
+                 <label>Vet
+                     <select name="vetId" required>
+-                        <option th:each="v : ${vets}" th:value="${v.id}" th:text="${v.name} + ' · ' + ${@ui.role(v.role)}"></option>
++                        <option th:each="v : ${vets}" th:value="${v.id}" th:text="${v.name} + ' · ' + ${@ui.role(v.role)}"
++                                th:selected="${v.id == booking.vetId}"></option>
+                     </select>
+                 </label>
+                 <label>Branch
+                     <select name="locationId" required>
+-                        <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == defaultLocation}"></option>
++                        <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == booking.locationId}"></option>
+                     </select>
+                 </label>
+                 <label>Type
+                     <select name="type">
+-                        <option th:each="t : ${types}" th:value="${t}" th:text="${@ui.label(t)}"></option>
++                        <option th:each="t : ${types}" th:value="${t}" th:text="${@ui.label(t)}" th:selected="${t == booking.type}"></option>
+                     </select>
+                 </label>
+-                <div class="form-row">
+-                    <label>Start <input name="start" type="datetime-local" required></label>
+-                    <label>Minutes <input name="durationMinutes" type="number" min="5" step="5" value="30" required></label>
++                <div class="form-row even">
++                    <label>Day <input name="date" type="date" required th:value="${booking.date}" th:min="${today}"></label>
++                    <label>Minutes <input name="durationMinutes" type="number" min="5" max="480" step="5" required th:value="${booking.durationMinutes}"></label>
+                 </div>
++
++                <!-- filled in by app.js with the "availability" fragment below -->
++                <div class="availability-box" id="availability" aria-live="polite"></div>
++
++                <label>Time <input name="time" type="time" step="300" required th:value="${booking.time}"></label>
++                <p class="time-check" id="time-check" hidden></p>
+                 <button class="btn btn-primary btn-block" type="submit">Book appointment</button>
+             </form>
+         </aside>
+     </div>
+ </main>
+ <footer th:replace="~{layout :: footer}"></footer>
++
++<!-- The vet's day, loaded into the booking form while a time is being picked. -->
++<div th:fragment="availability" th:if="${slots != null}" class="availability">
++    <p class="availability-title">
++        <strong th:text="${vetName}">Dr. Carlos Ruiz</strong>
++        <span th:text="${#temporals.format(slots.date, 'EEEE d MMMM')}">Friday 4 December</span>
++    </p>
++    <p class="hint" th:if="${slots.past}">This day has already passed.</p>
++
++    <th:block th:unless="${slots.past}">
++        <p class="availability-label">Already booked</p>
++        <p class="muted small" th:if="${slots.busy.isEmpty()}">Nothing yet: the whole day is free.</p>
++        <ul class="busy-list" th:unless="${slots.busy.isEmpty()}">
++            <li th:each="a : ${slots.busy}">
++                <time th:text="${#temporals.format(a.start, 'HH:mm')} + '–' + ${#temporals.format(a.end, 'HH:mm')}">09:00–09:30</time>
++                <span th:text="${a.animal.name} + ' · ' + ${@ui.label(a.type)}">Luna · Checkup</span>
++                <small th:if="${a.vet.id != vetId}" th:text="'patient, with ' + ${a.vet.name}">patient, with another vet</small>
++            </li>
++        </ul>
++
++        <p class="availability-label">Free</p>
++        <p class="muted small" th:if="${slots.free.isEmpty()}">No free gap long enough on this day. Try another day or vet.</p>
++        <div class="slot-list" th:unless="${slots.free.isEmpty()}">
++            <button type="button" class="slot" th:each="f : ${slots.free}"
++                    th:attr="data-from=${f.from},data-to=${f.to}"
++                    th:text="${#temporals.format(f.from, 'HH:mm')} + '–' + ${#temporals.format(f.to, 'HH:mm')}">09:00–12:00</button>
++        </div>
++        <p class="hint">Click a free time to use it. Opening hours 09:00–20:00.</p>
++    </th:block>
++</div>
+ </body>
+ </html>
+diff --git a/src/test/java/com/example/vetclinic/web/DayAvailabilityTest.java b/src/test/java/com/example/vetclinic/web/DayAvailabilityTest.java
+new file mode 100644
+index 0000000..7ce58b6
+--- /dev/null
++++ b/src/test/java/com/example/vetclinic/web/DayAvailabilityTest.java
+@@ -0,0 +1,116 @@
++package com.example.vetclinic.web;
++
++import com.example.vetclinic.clientsandpatients.Animal;
++import com.example.vetclinic.clientsandpatients.Cat;
++import com.example.vetclinic.clientsandpatients.Client;
++import com.example.vetclinic.clientsandpatients.Dog;
++import com.example.vetclinic.franchise.Employee;
++import com.example.vetclinic.franchise.Location;
++import com.example.vetclinic.franchise.VetGeneral;
++import com.example.vetclinic.medical.appointment.Appointment;
++import com.example.vetclinic.medical.appointment.AppointmentType;
++import com.example.vetclinic.web.DayAvailability.FreeSlot;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.test.util.ReflectionTestUtils;
++
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++import java.time.LocalTime;
++import java.util.List;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++/** The free times the booking form suggests (no Spring, no database). */
++class DayAvailabilityTest {
++
++    private static final LocalDate DAY = LocalDate.of(2026, 12, 10);
++    private static final LocalDateTime DAY_BEFORE = DAY.minusDays(1).atTime(12, 0);
++
++    private Animal rex;
++    private Animal milo;
++    private Employee vet;
++    private Employee otherVet;
++    private Location location;
++
++    @BeforeEach
++    void setUp() {
++        Client owner = new Client("OWN-0001", "Jane Doe", "jane@example.com", "0123");
++        rex = new Dog("PET-0001", "Rex", owner);
++        milo = new Cat("PET-0002", "Milo", owner);
++        vet = new VetGeneral(1L, "Dr Smith", "smith@clinic.com");
++        otherVet = new VetGeneral(2L, "Dr Jones", "jones@clinic.com");
++        location = new Location(1L, "Main clinic", "1 High St");
++    }
++
++    private Appointment at(Animal animal, Employee staff, int hour, int minute, int minutes) {
++        Appointment a = new Appointment(animal, staff, location, DAY.atTime(hour, minute), minutes, AppointmentType.CHECKUP);
++        ReflectionTestUtils.setField(a, "id", (long) (hour * 100 + minute));
++        return a;
++    }
++
++    @Test
++    void emptyDayIsFreeFromOpeningToClosing() {
++        DayAvailability day = DayAvailability.of(DAY, List.of(), 1L, null, 30, DAY_BEFORE);
++
++        assertThat(day.busy()).isEmpty();
++        assertThat(day.free()).containsExactly(new FreeSlot(LocalTime.of(9, 0), LocalTime.of(20, 0)));
++    }
++
++    @Test
++    void bookingsSplitTheDayIntoGaps() {
++        List<Appointment> appointments = List.of(at(milo, vet, 10, 0, 30), at(milo, vet, 12, 0, 60));
++
++        DayAvailability day = DayAvailability.of(DAY, appointments, 1L, null, 30, DAY_BEFORE);
++
++        assertThat(day.free()).containsExactly(
++                new FreeSlot(LocalTime.of(9, 0), LocalTime.of(10, 0)),
++                new FreeSlot(LocalTime.of(10, 30), LocalTime.of(12, 0)),
++                new FreeSlot(LocalTime.of(13, 0), LocalTime.of(20, 0)));
++    }
++
++    @Test
++    void gapsShorterThanTheNewAppointmentAreNotOffered() {
++        List<Appointment> appointments = List.of(at(milo, vet, 9, 20, 40));   // leaves 09:00–09:20
++
++        DayAvailability day = DayAvailability.of(DAY, appointments, 1L, null, 30, DAY_BEFORE);
++
++        assertThat(day.free()).containsExactly(new FreeSlot(LocalTime.of(10, 0), LocalTime.of(20, 0)));
++    }
++
++    @Test
++    void otherVetsAppointmentsOnlyCountWhenTheyAreForThisPatient() {
++        Appointment otherVetOtherPet = at(milo, otherVet, 9, 0, 60);
++        Appointment otherVetSamePet = at(rex, otherVet, 15, 0, 60);
++
++        DayAvailability day = DayAvailability.of(DAY, List.of(otherVetOtherPet, otherVetSamePet),
++                1L, rex.getId(), 30, DAY_BEFORE);
++
++        assertThat(day.busy()).containsExactly(otherVetSamePet);
++        assertThat(day.free()).containsExactly(
++                new FreeSlot(LocalTime.of(9, 0), LocalTime.of(15, 0)),
++                new FreeSlot(LocalTime.of(16, 0), LocalTime.of(20, 0)));
++    }
++
++    @Test
++    void cancelledAppointmentsFreeTheirSlot() {
++        Appointment cancelled = at(milo, vet, 10, 0, 60);
++        ReflectionTestUtils.setField(cancelled, "status",
++                com.example.vetclinic.medical.appointment.AppointmentStatus.CANCELLED);
++
++        DayAvailability day = DayAvailability.of(DAY, List.of(cancelled), 1L, null, 30, DAY_BEFORE);
++
++        assertThat(day.busy()).isEmpty();
++        assertThat(day.free()).hasSize(1);
++    }
++
++    @Test
++    void todayStartsFromTheNextQuarterHourAndPastDaysOfferNothing() {
++        DayAvailability today = DayAvailability.of(DAY, List.of(), 1L, null, 30, DAY.atTime(14, 7));
++        DayAvailability yesterday = DayAvailability.of(DAY.minusDays(1), List.of(), 1L, null, 30, DAY.atTime(14, 7));
++
++        assertThat(today.free()).containsExactly(new FreeSlot(LocalTime.of(14, 15), LocalTime.of(20, 0)));
++        assertThat(yesterday.past()).isTrue();
++        assertThat(yesterday.free()).isEmpty();
++    }
++}
