@@ -42,6 +42,9 @@ public abstract class Employee {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    /** False once the employee has left. Inactive employees cannot log in; their records stay. */
+    private boolean active = true;
+
     protected Employee() {
     }
 
@@ -86,9 +89,18 @@ public abstract class Employee {
         this.passwordHash = passwordHash;
     }
 
+    /**
+     * Marks the employee as having left. They are not deleted, because medical
+     * records, appointments and audit entries still point to them.
+     */
+    public void deactivate() {
+        this.active = false;
+    }
+
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getEmail() { return email; }
     public Location getLocation() { return location; }
     public String getPasswordHash() { return passwordHash; }
+    public boolean isActive() { return active; }
 }

@@ -14,7 +14,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * Login with HTTP Basic (email + password on every request), no sessions.
  *
  * Two layers of access control:
- *  1. Here, coarse rules per URL: you must be logged in, and only managers see the audit log.
+ *  1. Here, coarse rules per URL: you must be logged in, and only managers see the audit
+ *     log and manage employee accounts.
  *  2. In the services, the fine rules ("only a surgeon operates", "receptionists cannot
  *     give out prescription products"). Those live in the services so they are unit tested
  *     and cannot be skipped by calling the service from somewhere else.
@@ -41,6 +42,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/audit/**").hasRole("CLINIC_MANAGER")
+                        .requestMatchers("/api/employees/**").hasRole("CLINIC_MANAGER")
                         .anyRequest().authenticated())
                 .httpBasic(Customizer.withDefaults());
         return http.build();

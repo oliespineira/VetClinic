@@ -11,13 +11,20 @@ import java.util.List;
  * and adds the employee id, so a controller can get it with
  * {@code @AuthenticationPrincipal EmployeeUserDetails me} and pass
  * {@code me.getEmployeeId()} to the services as the actor.
+ *
+ * An inactive employee is a disabled user: Spring Security refuses the login (401).
  */
 public class EmployeeUserDetails extends User {
 
     private final Long employeeId;
 
     public EmployeeUserDetails(Employee employee) {
-        super(employee.getEmail(), employee.getPasswordHash(),
+        super(employee.getEmail(),
+                employee.getPasswordHash(),
+                employee.isActive(), // enabled
+                true,                // account not expired
+                true,                // credentials not expired
+                true,                // account not locked
                 List.of(new SimpleGrantedAuthority("ROLE_" + employee.getRole().name())));
         this.employeeId = employee.getId();
     }
