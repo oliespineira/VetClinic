@@ -1,7 +1,9 @@
 package com.example.vetclinic.security;
 
+import org.springframework.boot.autoconfigure.security.servlet.PathRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -11,40 +13,54 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Login with HTTP Basic (email + password on every request), no sessions.
+ * Two security setups, one per kind of client.
  *
- * Two layers of access control:
- *  1. Here, coarse rules per URL: you must be logged in, and only managers see the audit
- *     log and manage employee accounts.
- *  2. In the services, the fine rules ("only a surgeon operates", "receptionists cannot
- *     give out prescription products"). Those live in the services so they are unit tested
- *     and cannot be skipped by calling the service from somewhere else.
+ * 1. The REST API (/api/**): HTTP Basic (email + password on every request), no sessions.
+ *    CSRF protection is off because there are no cookies a malicious site could abuse.
+ *    Coarse rules per URL live here; fine rules ("only a surgeon operates") live in the
+ *    services, where they are unit tested and cannot be skipped.
  *
- * Swagger UI and the API description are public so the API can be explored in a
- * browser; every request it sends to /api still needs a login, given once with
- * the Authorize button (see OpenApiConfig).
+ * 2. The web pages: our own login form and a session cookie. Because the browser sends that
+ *    cookie automatically, CSRF protection stays ON; Thymeleaf adds the token to every form.
  *
- * CSRF protection is off because this is a stateless REST API authenticated with a
- * header on every request, not a browser session with cookies, which is what CSRF attacks.
+ * Swagger UI and the API description are public so the API can be explored in a browser;
+ * every request Swagger sends to /api still needs a login, given once with the Authorize
+ * button (see OpenApiConfig). The H2 console is open for development and grading.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    @Order(1)
+    public SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
         http
+                .securityMatcher("/api/**")
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Spring Boot forwards errors to /error. Without this line, a 404 or 500
-                        // would turn into a confusing 401, because there is no session to reuse.
-                        .requestMatchers("/error").permitAll()
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/audit/**").hasRole("CLINIC_MANAGER")
                         .requestMatchers("/api/employees/**").hasRole("CLINIC_MANAGER")
                         .anyRequest().authenticated())
                 .httpBasic(Customizer.withDefaults());
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
+    public SecurityFilterChain webSecurity(HttpSecurity http) throws Exception {
+        http
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/login", "/error", "/css/**", "/js/**", "/img/**", "/fonts/**").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(PathRequest.toH2Console()).permitAll()
+                        .requestMatchers("/staff/**", "/audit/**", "/finance/**").hasRole("CLINIC_MANAGER")
+                        .anyRequest().authenticated())
+                // The H2 console is a separate tool with its own forms and frames
+                .csrf(csrf -> csrf.ignoringRequestMatchers(PathRequest.toH2Console()))
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+                .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
+                .logout(logout -> logout.logoutSuccessUrl("/login?logout"));
         return http.build();
     }
 

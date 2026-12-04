@@ -93,6 +93,8 @@ public class TreatmentService {
 
         MedicalRecord record = new MedicalRecord(animal, appointment, LocalDate.now(clock),
                 weightKg, diagnosis, notes);
+        // The weight measured at the visit becomes the animal's current weight.
+        animal.updateWeight(weightKg);
         return medicalRecordRepository.save(record);
     }
 

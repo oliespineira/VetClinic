@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Stock')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <div class="page-head">
+        <div>
+            <p class="eyebrow">Inventory</p>
+            <h1>Stock</h1>
+            <p class="lead">Treatments always use the batch that expires first. Expired batches are never used.</p>
+        </div>
+        <form method="get" th:action="@{/stock}">
+            <label class="select-pill"><svg th:replace="~{layout :: icon('buildings')}"></svg>
+                <select name="locationId" onchange="this.form.submit()" aria-label="Branch">
+                    <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == selectedLocation}"></option>
+                </select>
+            </label>
+        </form>
+    </div>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <details class="form-card add-product" th:if="${isManager}">
+        <summary><svg th:replace="~{layout :: icon('plus')}"></svg>Add a product to the catalogue</summary>
+        <form method="post" th:action="@{/stock/products}" class="form product-form">
+            <input type="hidden" name="locationId" th:value="${selectedLocation}">
+            <label>Name <input name="name" required placeholder="Deworming tablets"></label>
+            <label>Type
+                <select name="type"><option th:each="t : ${productTypes}" th:value="${t}" th:text="${@ui.productType(t)}"></option></select></label>
+            <label>Unit price (€) <input name="unitPrice" type="number" min="0" step="0.01" required></label>
+            <label>Minimum stock <input name="minimumStock" type="number" min="0" value="5" required></label>
+            <label>Withdrawal days <span class="opt">farm animals</span><input name="withdrawalDays" type="number" min="0" value="0"></label>
+            <label class="check-inline"><input type="checkbox" name="prescriptionRequired" value="true"> Prescription only</label>
+            <button class="btn btn-primary" type="submit">Add product</button>
+        </form>
+    </details>
+
+    <div class="panel empty" th:if="${rows.isEmpty()}">
+        <span class="empty-icon"><svg th:replace="~{layout :: icon('package')}"></svg></span>
+        <p>No stock recorded at this branch.</p>
+    </div>
+
+    <div class="card-grid wide-cards">
+        <article class="tile stock" th:each="r : ${rows}" th:classappend="${r.low} ? 'is-low'">
+            <div class="tile-top">
+                <span class="species"><svg class="i" aria-hidden="true" th:with="ic=${@ui.productIcon(r.product.type)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                <div><h3 th:text="${r.product.name}">Rabies vaccine</h3>
+                    <small th:text="${@ui.productType(r.product.type)} + (${r.product.prescriptionRequired} ? ' · Prescription only' : '')"></small></div>
+                <span class="status" th:classappend="${r.low} ? 's-warn' : 's-ok'" th:text="${r.low} ? 'Reorder' : 'In stock'"></span>
+            </div>
+            <div class="level">
+                <strong th:text="${r.usable}">12</strong><span th:text="'usable units · minimum ' + ${r.product.minimumStock}"></span>
+            </div>
+            <div class="bar"><span th:style="'width:' + ${@ui.stockLevel(r.usable, r.product.minimumStock)} + '%'"></span></div>
+            <p class="muted" th:if="${r.batches.isEmpty()}">Not stocked at this branch yet.</p>
+            <ul class="batches" th:unless="${r.batches.isEmpty()}">
+                <li th:each="b : ${r.batches}" th:classappend="${b.isExpired(today)} ? 'expired'">
+                    <span class="mono" th:text="${b.batchNumber}">RAB-2401</span>
+                    <span th:text="(${b.isExpired(today)} ? 'Expired ' : 'Expires ') + ${#temporals.format(b.expiryDate, 'd MMM yyyy')}"></span>
+                    <strong th:text="${b.quantity}">3</strong>
+                </li>
+            </ul>
+            <details class="receive" th:if="${canReceive}" th:open="${r.low}">
+                <summary><svg th:replace="~{layout :: icon('truck')}"></svg>Record a delivery</summary>
+                <form method="post" th:action="@{/stock/receive}" class="form">
+                    <input type="hidden" name="productId" th:value="${r.product.id}">
+                    <input type="hidden" name="locationId" th:value="${selectedLocation}">
+                    <div class="form-row even">
+                        <label>Batch number <input name="batchNumber" required placeholder="AMX-2501"></label>
+                        <label>Units <input name="quantity" type="number" min="1" required value="10"></label>
+                    </div>
+                    <div class="form-row even">
+                        <label>Expiry date <input name="expiryDate" type="date" required></label>
+                        <label th:if="${isManager}">Total cost (€) <input name="totalCost" type="number" min="0" step="0.01" placeholder="Optional"></label>
+                    </div>
+                    <button class="btn btn-primary btn-block" type="submit">Add to stock</button>
+                </form>
+            </details>
+            <svg class="tile-watermark" th:with="ic=${@ui.productIcon(r.product.type)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg>
+        </article>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Comparator;
+import java.util.List;
 
 @Service
 @Transactional
@@ -65,6 +68,17 @@ public class CommissionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Commission", id));
         access.requireLocation(manager, commission.getLocation());
         return CommissionResponse.from(commission);
+    }
+
+    /** The commissions paid in a month across the manager's clinic, newest first. */
+    @Transactional(readOnly = true)
+    public List<CommissionResponse> listForMonth(Long actorId, YearMonth month) {
+        ClinicManager manager = access.manager(actorId);
+        return commissions.findByLocationClinicIdAndPaymentDateBetween(manager.getClinic().getId(),
+                        month.atDay(1), month.atEndOfMonth()).stream()
+                .sorted(Comparator.comparing(Commission::getPaymentDate).reversed())
+                .map(CommissionResponse::from)
+                .toList();
     }
 
     public record CommissionResponse(Long id, Long treatmentId, Long vetId, Long locationId, CommissionRuleType ruleType,

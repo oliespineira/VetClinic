@@ -2,6 +2,7 @@ package com.example.vetclinic.common.exception;
 
 import com.example.vetclinic.common.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -11,8 +12,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -51,6 +54,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> handleRequestParameter(Exception ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Missing or invalid request parameter", request, null);
+    }
+
+    /**
+     * An address that does not exist. The API answers 404 with the usual error body; a browser
+     * gets the normal "page not found" page instead of a JSON error.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException ex, HttpServletRequest request,
+                                                         HttpServletResponse response) throws IOException {
+        if (request.getRequestURI().startsWith("/api/")) {
+            return build(HttpStatus.NOT_FOUND, "No such endpoint", request, null);
+        }
+        response.sendError(HttpStatus.NOT_FOUND.value());
+        return null;
     }
 
     /** Anything unexpected: log the details, show a safe generic message. */

@@ -1,0 +1,250 @@
+package com.example.vetclinic.web;
+
+import com.example.vetclinic.clientsandpatients.Animal;
+import com.example.vetclinic.clientsandpatients.AnimalService;
+import com.example.vetclinic.common.exception.VetClinicException;
+import com.example.vetclinic.finance.CommissionRuleType;
+import com.example.vetclinic.finance.CommissionService;
+import com.example.vetclinic.franchise.Employee;
+import com.example.vetclinic.franchise.StaffRole;
+import com.example.vetclinic.inventory.InventoryService;
+import com.example.vetclinic.inventory.Product;
+import com.example.vetclinic.inventory.ProductType;
+import com.example.vetclinic.medical.appointment.AppointmentService;
+import com.example.vetclinic.medical.treatment.TreatmentService;
+import com.example.vetclinic.medical.treatment.dto.MedicalRecordResponse;
+import com.example.vetclinic.medical.vaccination.VaccinationService;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * The patient file: medical history, treatments, surgeries and vaccination schedules.
+ * Every action calls the medical services; who may do what is decided there
+ * (for example, only a surgeon can plan a surgery). The page only hides buttons
+ * that would be refused anyway.
+ */
+@Controller
+public class MedicalWebController {
+
+    private final AnimalService animalService;
+    private final TreatmentService treatmentService;
+    private final VaccinationService vaccinationService;
+    private final AppointmentService appointmentService;
+    private final InventoryService inventoryService;
+    private final CommissionService commissionService;
+    private final Clock clock;
+
+    public MedicalWebController(AnimalService animalService, TreatmentService treatmentService,
+                                VaccinationService vaccinationService, AppointmentService appointmentService,
+                                InventoryService inventoryService, CommissionService commissionService, Clock clock) {
+        this.animalService = animalService;
+        this.treatmentService = treatmentService;
+        this.vaccinationService = vaccinationService;
+        this.appointmentService = appointmentService;
+        this.inventoryService = inventoryService;
+        this.commissionService = commissionService;
+        this.clock = clock;
+    }
+
+    @GetMapping("/animals/{id}")
+    public String animal(@PathVariable("id") String id, @ModelAttribute("me") Employee me, Model model) {
+        Animal animal = animalService.get(id);
+        List<MedicalRecordResponse> history = treatmentService.getHistory(id).stream()
+                .map(MedicalRecordResponse::from).toList().reversed();   // newest first
+        List<Product> products = inventoryService.getProducts();
+        model.addAttribute("animal", animal);
+        model.addAttribute("history", history);
+        model.addAttribute("schedules", vaccinationService.getSchedulesForAnimal(id));
+        model.addAttribute("protocols", vaccinationService.getProtocols(animal.getSpecies()));
+        model.addAttribute("appointments", appointmentService.findForAnimal(id));
+        model.addAttribute("vaccineProducts", products.stream().filter(p -> p.getType() == ProductType.VACCINE).toList());
+        model.addAttribute("medicineProducts", products.stream().filter(p -> p.getType() != ProductType.VACCINE).toList());
+        model.addAttribute("canTreat", me.canTreatAnimals());
+        model.addAttribute("isSurgeon", me.canPerformSurgery());
+        model.addAttribute("canChangeCost", me.getRole() != StaffRole.RECEPTIONIST);
+        model.addAttribute("ruleTypes", CommissionRuleType.values());
+        model.addAttribute("today", LocalDate.now(clock));
+        return "animal";
+    }
+
+    // ------------------------------------------------------ medical records
+
+    @PostMapping("/animals/{id}/records")
+    public String openRecord(@PathVariable("id") String animalId, @ModelAttribute("me") Employee me,
+                             @RequestParam("weightKg") BigDecimal weightKg,
+                             @RequestParam(name = "diagnosis", required = false) String diagnosis,
+                             @RequestParam(name = "notes", required = false) String notes,
+                             @RequestParam(name = "appointmentReference", required = false) String appointmentReference,
+                             RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            var record = treatmentService.openRecord(me.getId(), animalId, blankToNull(appointmentReference),
+                    weightKg, diagnosis, notes);
+            return "Visit of " + record.getDate() + " opened.";
+        });
+    }
+
+    @PostMapping("/records/{recordId}/vaccines")
+    public String vaccine(@PathVariable("recordId") Long recordId, @ModelAttribute("me") Employee me,
+                          @RequestParam("animalId") String animalId,
+                          @RequestParam("vaccineName") String vaccineName,
+                          @RequestParam("doseNumber") int doseNumber,
+                          @RequestParam(name = "vaccinationScheduleId", required = false) Long scheduleId,
+                          @RequestParam(name = "productId", required = false) Long productId,
+                          @RequestParam("cost") BigDecimal cost,
+                          RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            treatmentService.recordVaccine(me.getId(), recordId, vaccineName, doseNumber, scheduleId, productId, cost);
+            return vaccineName + " (dose " + doseNumber + ") recorded."
+                    + (productId != null ? " One dose taken from stock." : "")
+                    + (scheduleId != null ? " Vaccination schedule updated." : "");
+        });
+    }
+
+    @PostMapping("/records/{recordId}/medications")
+    public String medication(@PathVariable("recordId") Long recordId, @ModelAttribute("me") Employee me,
+                             @RequestParam("animalId") String animalId,
+                             @RequestParam("medicineName") String medicineName,
+                             @RequestParam("dosePerKgMg") BigDecimal dosePerKgMg,
+                             @RequestParam("durationDays") int durationDays,
+                             @RequestParam(name = "productId", required = false) Long productId,
+                             @RequestParam("cost") BigDecimal cost,
+                             RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            var medication = treatmentService.recordMedication(me.getId(), recordId, medicineName, dosePerKgMg,
+                    durationDays, productId, cost);
+            return medication.getDescription() + " recorded.";
+        });
+    }
+
+    @PostMapping("/records/{recordId}/surgeries")
+    public String planSurgery(@PathVariable("recordId") Long recordId, @ModelAttribute("me") Employee me,
+                              @RequestParam("animalId") String animalId,
+                              @RequestParam("procedure") String procedure,
+                              @RequestParam("estimatedCost") BigDecimal estimatedCost,
+                              RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            treatmentService.planSurgery(me.getId(), recordId, procedure, estimatedCost);
+            return procedure + " planned. The owner's consent is needed before it can be completed.";
+        });
+    }
+
+    @PostMapping("/surgeries/{id}/consent")
+    public String consent(@PathVariable("id") Long surgeryId, @RequestParam("animalId") String animalId,
+                          @RequestParam("accepted") boolean accepted, RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            treatmentService.signConsent(surgeryId, accepted);
+            return accepted ? "Consent signed by the owner." : "The owner refused consent.";
+        });
+    }
+
+    @PostMapping("/surgeries/{id}/complete")
+    public String completeSurgery(@PathVariable("id") Long surgeryId, @ModelAttribute("me") Employee me,
+                                  @RequestParam("animalId") String animalId,
+                                  @RequestParam("finalCost") BigDecimal finalCost,
+                                  @RequestParam("followUpStart") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                                  LocalDateTime followUpStart,
+                                  @RequestParam("followUpMinutes") int followUpMinutes,
+                                  RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            var surgery = treatmentService.completeSurgery(me.getId(), surgeryId, finalCost, followUpStart, followUpMinutes);
+            return "Surgery completed. Follow-up " + surgery.getFollowUp().getReference() + " booked.";
+        });
+    }
+
+    @PostMapping("/surgeries/{id}/cancel")
+    public String cancelSurgery(@PathVariable("id") Long surgeryId, @ModelAttribute("me") Employee me,
+                                @RequestParam("animalId") String animalId, RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            treatmentService.cancelSurgery(me.getId(), surgeryId);
+            return "Surgery cancelled.";
+        });
+    }
+
+    @PostMapping("/treatments/{id}/cost")
+    public String changeCost(@PathVariable("id") Long treatmentId, @ModelAttribute("me") Employee me,
+                             @RequestParam("animalId") String animalId, @RequestParam("newCost") BigDecimal newCost,
+                             RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            treatmentService.changeCost(me.getId(), treatmentId, newCost);
+            return "Cost updated. The change is in the audit log.";
+        });
+    }
+
+    @PostMapping("/treatments/{id}/commission")
+    public String commission(@PathVariable("id") Long treatmentId, @ModelAttribute("me") Employee me,
+                             @RequestParam("animalId") String animalId,
+                             @RequestParam("ruleType") CommissionRuleType ruleType,
+                             @RequestParam("value") BigDecimal value, RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            var commission = commissionService.record(me.getId(), treatmentId, ruleType, value);
+            return "Commission of " + commission.amount() + " € recorded for the vet.";
+        });
+    }
+
+    // ----------------------------------------------------------- vaccination
+
+    @PostMapping("/animals/{id}/schedules")
+    public String addSchedule(@PathVariable("id") String animalId, @RequestParam("protocolId") Long protocolId,
+                              @RequestParam("firstDueDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate firstDueDate,
+                              RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            var schedule = vaccinationService.createSchedule(animalId, protocolId, firstDueDate);
+            return "Added to the " + schedule.getProtocol().getVaccineName() + " schedule.";
+        });
+    }
+
+    @PostMapping("/animals/{id}/schedules/required")
+    public String addRequiredSchedules(@PathVariable("id") String animalId,
+                                       @RequestParam("firstDueDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate firstDueDate,
+                                       RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            int added = vaccinationService.createRequiredSchedules(animalId, firstDueDate).size();
+            return added == 0 ? "Already on every vaccination protocol for this species."
+                    : "Added to " + added + (added == 1 ? " vaccination schedule." : " vaccination schedules.");
+        });
+    }
+
+    @PostMapping("/schedules/{id}/doses")
+    public String recordDose(@PathVariable("id") Long scheduleId, @RequestParam("animalId") String animalId,
+                             @RequestParam("doseDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate doseDate,
+                             RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            var schedule = vaccinationService.recordDose(scheduleId, doseDate);
+            return "Dose recorded. Next one due " + schedule.getNextDue() + ".";
+        });
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** Runs an action, shows its message or the business error, and goes back to the patient file. */
+    private String run(String animalId, RedirectAttributes redirect, Action action) {
+        try {
+            redirect.addFlashAttribute("message", action.run());
+        } catch (VetClinicException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/animals/" + animalId;
+    }
+
+    @FunctionalInterface
+    private interface Action {
+        String run();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+}

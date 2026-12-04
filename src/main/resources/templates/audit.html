@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Audit log')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <div class="page-head">
+        <div>
+            <p class="eyebrow">Clinic manager</p>
+            <h1>Audit log</h1>
+            <p class="lead">Every change to a cost, a status, a spending limit, a commission or a staff account: who, what and when.</p>
+        </div>
+        <form method="get" th:action="@{/audit}" class="audit-filter">
+            <select name="entityType" aria-label="Kind of record">
+                <option value="">Everything</option>
+                <option th:each="t : ${ {'Surgery','Vaccine','Medication','Budget','Commission','Employee'} }" th:value="${t}" th:text="${t}" th:selected="${t == entityType}"></option>
+            </select>
+            <input name="entityId" type="number" min="1" placeholder="Record #" th:value="${entityId}" aria-label="Record number">
+            <button class="btn btn-soft btn-sm" type="submit">Filter</button>
+            <a class="btn btn-link btn-sm" th:if="${filtered}" th:href="@{/audit}">Clear</a>
+        </form>
+    </div>
+
+    <div class="panel">
+        <div class="empty" th:if="${entries.isEmpty()}">
+            <span class="empty-icon"><svg th:replace="~{layout :: icon('clock')}"></svg></span>
+            <p>No changes recorded yet.</p>
+        </div>
+        <table class="table" th:unless="${entries.isEmpty()}">
+            <thead><tr><th>When</th><th>Who</th><th>Record</th><th>Field</th><th>Before</th><th>After</th></tr></thead>
+            <tbody>
+            <tr th:each="e : ${entries}">
+                <td th:text="${#temporals.format(e.changedAt, 'd MMM yyyy, HH:mm')}"></td>
+                <td th:text="${e.actorName}"></td>
+                <td><a th:href="@{/audit(entityType=${e.entityType},entityId=${e.entityId})}" th:text="${e.entityType} + ' #' + ${e.entityId}"></a></td>
+                <td th:text="${e.field}"></td>
+                <td class="muted" th:text="${e.oldValue} ?: '—'"></td>
+                <td><strong th:text="${e.newValue} ?: '—'"></strong></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

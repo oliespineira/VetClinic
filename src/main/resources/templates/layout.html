@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · PawCare'">PawCare</title>
+    <link rel="preload" th:href="@{/fonts/manrope-latin-wght-normal.woff2}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="icon" th:href="@{/img/favicon.svg}" type="image/svg+xml">
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+
+<!-- One icon from static/img/icons.svg, e.g. ~{layout :: icon('dog')} -->
+<svg th:fragment="icon(name)" class="i" aria-hidden="true"><use th:href="@{/img/icons.svg} + '#i-' + ${name}"></use></svg>
+
+<a th:fragment="logo" class="logo" th:href="@{/}">
+    <span class="logo-mark"><svg th:replace="~{layout :: icon('paw-fill')}"></svg></span>
+    <span class="logo-word">PawCare</span>
+</a>
+
+<header th:fragment="topbar" class="topbar">
+    <div class="topbar-inner">
+        <a th:replace="~{layout :: logo}"></a>
+        <nav class="nav" aria-label="Main">
+            <a th:href="@{/}" th:classappend="${path == '/'} ? 'active'">Dashboard</a>
+            <a th:href="@{/clients}" th:classappend="${path != null and path.startsWith('/clients')} ? 'active'">Clients</a>
+            <a th:href="@{/appointments}" th:classappend="${path != null and path.startsWith('/appointments')} ? 'active'">Appointments</a>
+            <a th:href="@{/vaccinations}" th:classappend="${path != null and path.startsWith('/vaccinations')} ? 'active'">Vaccinations</a>
+            <a th:href="@{/stock}" th:classappend="${path != null and path.startsWith('/stock')} ? 'active'">Stock</a>
+            <a th:if="${isManager}" th:href="@{/finance}" th:classappend="${path != null and path.startsWith('/finance')} ? 'active'">Finance</a>
+        </nav>
+        <div class="topbar-right" th:if="${me}">
+            <details class="user-menu">
+                <summary class="user">
+                    <span class="avatar" th:text="${@ui.initials(me.name)}">LM</span>
+                    <span class="user-text"><strong th:text="${me.name}">Lucia Moreno</strong>
+                        <small th:text="${@ui.role(me.role)} + (${me.location} != null ? ' · ' + ${me.location.name} : '')">Receptionist</small></span>
+                    <svg th:replace="~{layout :: icon('caret-down')}"></svg>
+                </summary>
+                <div class="menu">
+                    <a th:href="@{/account}"><svg th:replace="~{layout :: icon('lock')}"></svg>My account</a>
+                    <a th:if="${isManager}" th:href="@{/staff}"><svg th:replace="~{layout :: icon('users')}"></svg>Staff accounts</a>
+                    <a th:if="${isManager}" th:href="@{/audit}"><svg th:replace="~{layout :: icon('clock')}"></svg>Audit log</a>
+                    <form th:action="@{/logout}" method="post">
+                        <button type="submit"><svg th:replace="~{layout :: icon('sign-out')}"></svg>Sign out</button>
+                    </form>
+                </div>
+            </details>
+        </div>
+    </div>
+</header>
+
+<div th:fragment="flash">
+    <div class="toast ok" th:if="${message}" role="status">
+        <svg th:replace="~{layout :: icon('check-circle')}"></svg><p th:text="${message}"></p></div>
+    <div class="toast err" th:if="${error}" role="alert">
+        <svg th:replace="~{layout :: icon('warning')}"></svg><p th:text="${error}"></p></div>
+</div>
+
+<footer th:fragment="footer" class="footer">
+    <span>© PawCare Veterinary Group</span>
+    <span>Every pet, every visit, every branch.</span>
+</footer>
+</body>
+</html>

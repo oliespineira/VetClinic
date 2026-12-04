@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${client.name})}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <a class="back" th:href="@{/clients}"><svg th:replace="~{layout :: icon('arrow-left')}"></svg>All clients</a>
+
+    <section class="profile">
+        <span class="avatar avatar-lg" th:text="${@ui.initials(client.name)}">AG</span>
+        <div class="profile-main">
+            <p class="chip-dark" th:text="${client.id}">OWN-0001</p>
+            <h1 th:text="${client.name}">Ana García</h1>
+            <ul class="meta meta-light">
+                <li th:if="${client.email}"><svg th:replace="~{layout :: icon('mail')}"></svg><span th:text="${client.email}"></span></li>
+                <li th:if="${client.phone}"><svg th:replace="~{layout :: icon('phone')}"></svg><span th:text="${client.phone}"></span></li>
+                <li><svg th:replace="~{layout :: icon('clock')}"></svg><span th:text="'Client since ' + ${#temporals.format(client.registrationDate, 'd MMM yyyy')}"></span></li>
+            </ul>
+        </div>
+        <details class="profile-edit">
+            <summary>Edit contact details</summary>
+            <form method="post" th:action="@{/clients/{id}/contact(id=${client.id})}" class="form">
+                <label>Email <input name="email" type="email" th:value="${client.email}"></label>
+                <label>Phone <input name="phone" th:value="${client.phone}"></label>
+                <button class="btn btn-white btn-sm" type="submit">Save</button>
+            </form>
+        </details>
+        <div class="profile-stat"><strong th:text="${animals.size()}">2</strong><span th:text="${animals.size() == 1} ? 'patient' : 'patients'">patients</span></div>
+        <svg class="hero-watermark"><use th:href="@{/img/icons.svg} + '#i-paw'"></use></svg>
+    </section>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="split">
+        <section>
+            <h2 class="section-title">Patients</h2>
+            <div class="panel empty" th:if="${animals.isEmpty()}">
+                <span class="empty-icon"><svg th:replace="~{layout :: icon('paw')}"></svg></span>
+                <p>No patients yet. Add the first one with the form.</p>
+            </div>
+            <div class="card-grid">
+                <article class="tile" th:each="a : ${animals}">
+                    <div class="tile-top">
+                        <span class="species"><svg class="i" aria-hidden="true" th:with="ic=${@ui.icon(a.species)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                        <div><h3 th:text="${a.name}">Rex</h3>
+                            <small th:text="${@ui.species(a.species)} + ' · ' + ${a.id}">Dog · PET-0001</small></div>
+                    </div>
+                    <dl class="facts">
+                        <div><dt><svg th:replace="~{layout :: icon('cake')}"></svg>Age</dt><dd th:text="${@ui.age(a.dateOfBirth)}">3 yrs</dd></div>
+                        <div><dt><svg th:replace="~{layout :: icon('scales')}"></svg>Weight</dt>
+                            <dd th:text="${a.weightKg != null} ? ${a.weightKg} + ' kg' : 'Not weighed'">12 kg</dd></div>
+                        <div class="wide" th:if="${a instanceof T(com.example.vetclinic.clientsandpatients.CompanionAnimal)}">
+                            <dt><svg th:replace="~{layout :: icon('chip')}"></svg>Microchip</dt>
+                            <dd class="mono" th:text="${a.microchipNumber} ?: 'Not recorded'"></dd></div>
+                        <div class="wide" th:if="${a instanceof T(com.example.vetclinic.clientsandpatients.FarmAnimal)}">
+                            <dt><svg th:replace="~{layout :: icon('tag')}"></svg>Ear tag</dt>
+                            <dd class="mono" th:text="${a.earTagNumber}"></dd></div>
+                    </dl>
+                    <p class="notice" th:if="${a instanceof T(com.example.vetclinic.clientsandpatients.FarmAnimal) and !a.isSafeToSell(#temporals.createToday())}">
+                        <svg th:replace="~{layout :: icon('hourglass')}"></svg>
+                        <span th:text="'Withdrawal period until ' + ${#temporals.format(a.withdrawalEndDate, 'd MMM yyyy')}"></span></p>
+                    <a class="btn btn-primary btn-block" th:href="@{/animals/{id}(id=${a.id})}">Open patient file</a>
+                    <form class="inline-form" method="post" th:action="@{/animals/{id}/weight(id=${a.id})}">
+                        <input name="weightKg" type="number" step="0.1" min="0.1" placeholder="Weight in kg" required aria-label="New weight in kg">
+                        <button class="btn btn-soft" type="submit">Update</button>
+                    </form>
+                    <svg class="tile-watermark" th:with="ic=${@ui.icon(a.species)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg>
+                </article>
+            </div>
+
+            <th:block th:if="${invoices != null}">
+                <h2 class="section-title section-gap" id="billing">Billing</h2>
+
+                <!-- issue an invoice (reception) -->
+                <div class="form-card billing-card" th:if="${isReceptionist}">
+                    <h3 class="card-title"><svg th:replace="~{layout :: icon('receipt')}"></svg>New invoice</h3>
+                    <form method="post" th:action="@{/clients/{id}/invoices(id=${client.id})}" class="form">
+                        <input type="hidden" name="reference" th:value="${newReference}">
+                        <p class="muted" th:if="${unbilled.isEmpty()}">No completed treatments waiting to be billed at your branch.</p>
+                        <label class="check-row" th:each="u : ${unbilled}">
+                            <input type="checkbox" name="treatmentIds" th:value="${u.id}" checked>
+                            <span class="row-main"><strong th:text="${u.description}"></strong>
+                                <small th:text="${u.animalName} + ' · ' + ${#temporals.format(u.date, 'd MMM yyyy')} + ' · #' + ${u.id}"></small></span>
+                            <strong th:text="${@ui.money(u.cost)}"></strong>
+                        </label>
+                        <div class="form-row even" th:unless="${otcProducts.isEmpty()}">
+                            <label>Sell a product <span class="opt">optional, over the counter</span>
+                                <select name="productId">
+                                    <option value="">No product</option>
+                                    <option th:each="p : ${otcProducts}" th:value="${p.id}" th:text="${p.name} + ' · ' + ${@ui.money(p.unitPrice)}"></option>
+                                </select></label>
+                            <label>Quantity <input name="quantity" type="number" min="1" value="1"></label>
+                        </div>
+                        <p class="hint">If the client has a spending limit, an invoice above it is refused.</p>
+                        <button class="btn btn-primary" type="submit">Issue invoice</button>
+                    </form>
+                </div>
+
+                <!-- invoices and payments -->
+                <div class="panel">
+                    <div class="empty" th:if="${invoices.isEmpty()}">
+                        <span class="empty-icon"><svg th:replace="~{layout :: icon('receipt')}"></svg></span>
+                        <p>No invoices for this client yet.</p>
+                    </div>
+                    <article class="invoice" th:each="i : ${invoices}">
+                        <div class="invoice-head">
+                            <div><strong th:text="'Invoice #' + ${i.id}"></strong>
+                                <small th:text="${#temporals.format(i.issueDate, 'd MMM yyyy')}"></small></div>
+                            <span class="status" th:classappend="${i.status.name() == 'PAID'} ? 's-ok' : (${i.status.name() == 'UNPAID'} ? 's-warn' : 's-info')"
+                                  th:text="${@ui.label(i.status)}"></span>
+                        </div>
+                        <ul class="lines">
+                            <li th:each="l : ${i.lines}"><span th:text="${l.description} + (${l.quantity > 1} ? ' × ' + ${l.quantity} : '')"></span>
+                                <span th:text="${@ui.money(l.total)}"></span></li>
+                            <li th:each="p : ${i.payments}" class="paid"><span th:text="'Paid by ' + ${@ui.label(p.method).toLowerCase()} + ' on ' + ${#temporals.format(p.date, 'd MMM')}"></span>
+                                <span th:text="'− ' + ${@ui.money(p.amount)}"></span></li>
+                            <li class="total"><span>Total</span><span th:text="${@ui.money(i.total)}"></span></li>
+                            <li class="total"><span>Still owed</span><span th:text="${@ui.money(i.outstanding)}"></span></li>
+                        </ul>
+                        <form method="post" th:if="${isReceptionist and i.outstanding.signum() > 0}" class="inline-form pay-form"
+                              th:action="@{/invoices/{id}/payments(id=${i.id})}">
+                            <input type="hidden" name="clientId" th:value="${client.id}">
+                            <input type="hidden" name="reference" th:value="${@ui.newReference()}">
+                            <input name="amount" type="number" min="0.01" step="0.01" required th:value="${i.outstanding}" aria-label="Amount">
+                            <select name="method" aria-label="Payment method">
+                                <option th:each="m : ${paymentMethods}" th:value="${m}" th:text="${@ui.label(m)}"></option>
+                            </select>
+                            <button class="btn btn-soft btn-sm" type="submit">Record payment</button>
+                        </form>
+                    </article>
+                </div>
+
+                <!-- estimates and budget -->
+                <div class="grid-2 section-gap">
+                    <div class="form-card">
+                        <h3 class="card-title"><svg th:replace="~{layout :: icon('coins')}"></svg>Estimates</h3>
+                        <p class="muted" th:if="${estimates.isEmpty()}">No estimates yet.</p>
+                        <ul class="lines">
+                            <li th:each="e : ${estimates}">
+                                <span><strong th:text="${e.description}"></strong>
+                                    <small th:text="' · ' + ${#temporals.format(e.issueDate, 'd MMM yyyy')}"></small>
+                                    <span class="status s-warn" th:if="${e.overBudget}">Over budget</span></span>
+                                <span th:text="${@ui.money(e.amount)}"></span></li>
+                        </ul>
+                        <form method="post" th:if="${isReceptionist}" th:action="@{/clients/{id}/estimates(id=${client.id})}" class="form">
+                            <label>Description <input name="description" required placeholder="Dental cleaning"></label>
+                            <label>Amount (€) <input name="amount" type="number" min="0.01" step="0.01" required placeholder="120"></label>
+                            <button class="btn btn-soft btn-block" type="submit">Give estimate</button>
+                        </form>
+                    </div>
+                    <div class="form-card" th:if="${isManager}">
+                        <h3 class="card-title"><svg th:replace="~{layout :: icon('wallet')}"></svg>Spending limit</h3>
+                        <p class="big-number" th:text="${budget != null} ? ${@ui.money(budget.limit)} : 'No limit'"></p>
+                        <p class="muted">Invoices above the limit are refused, and estimates above it are flagged.</p>
+                        <form method="post" th:action="@{/clients/{id}/budget(id=${client.id})}" class="form">
+                            <label>New limit (€) <input name="amount" type="number" min="0" step="0.01" required></label>
+                            <button class="btn btn-soft btn-block" type="submit">Set limit</button>
+                        </form>
+                    </div>
+                </div>
+            </th:block>
+        </section>
+
+        <aside class="form-card sticky">
+            <span class="form-icon"><svg th:replace="~{layout :: icon('plus')}"></svg></span>
+            <h2>Add a patient</h2>
+            <form method="post" th:action="@{/clients/{id}/animals(id=${client.id})}" class="form" id="animal-form">
+                <div class="segmented" role="radiogroup" aria-label="Kind of animal">
+                    <label th:each="k, it : ${kinds}">
+                        <input type="radio" name="kind" th:value="${k}" th:checked="${it.first}">
+                        <span th:switch="${k.name()}">
+                            <th:block th:case="'DOG'"><svg th:replace="~{layout :: icon('dog')}"></svg>Dog</th:block>
+                            <th:block th:case="'CAT'"><svg th:replace="~{layout :: icon('cat')}"></svg>Cat</th:block>
+                            <th:block th:case="'EXOTIC'"><svg th:replace="~{layout :: icon('rabbit')}"></svg>Exotic</th:block>
+                            <th:block th:case="'FARM'"><svg th:replace="~{layout :: icon('cow')}"></svg>Farm</th:block>
+                        </span>
+                    </label>
+                </div>
+                <label>Name <input name="name" required placeholder="Luna"></label>
+                <label>Date of birth <input name="dateOfBirth" type="date"></label>
+                <label data-for="DOG CAT">Breed <input name="breed" placeholder="Beagle"></label>
+                <label data-for="EXOTIC">Species <input name="speciesName" placeholder="Rabbit"></label>
+                <label data-for="DOG CAT EXOTIC">Microchip <span class="opt">optional, 15 digits</span>
+                    <input name="microchipNumber" inputmode="numeric" placeholder="724000000000001"></label>
+                <label data-for="FARM">Livestock type
+                    <select name="livestockType">
+                        <option value="">Choose…</option>
+                        <option th:each="t : ${livestockTypes}" th:value="${t}" th:text="${@ui.species(t)}"></option>
+                    </select>
+                </label>
+                <label data-for="FARM">Ear tag <input name="earTagNumber" placeholder="ES0123456789"></label>
+                <button class="btn btn-primary btn-block" type="submit">Add patient</button>
+            </form>
+        </aside>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

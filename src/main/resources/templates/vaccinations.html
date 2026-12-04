@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Vaccinations')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <div class="page-head">
+        <div>
+            <p class="eyebrow">Recurring care</p>
+            <h1>Vaccinations</h1>
+            <p class="lead">Owners get a reminder one week before each vaccine is due. The reminder job runs every morning at 08:00.</p>
+        </div>
+        <form method="post" th:action="@{/vaccinations/reminders}">
+            <button class="btn btn-primary" type="submit"><svg th:replace="~{layout :: icon('mail')}"></svg>Send due reminders now</button>
+        </form>
+    </div>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="split">
+        <section>
+            <h2 class="section-title">Due soon <small th:text="'overdue and next ' + ${dueSoonDays} + ' days'"></small></h2>
+            <div class="panel">
+                <div class="empty" th:if="${due.isEmpty()}">
+                    <span class="empty-icon ok"><svg th:replace="~{layout :: icon('check-circle')}"></svg></span>
+                    <p>Nothing due in the next month.</p>
+                </div>
+                <a class="row-item linked" th:each="s : ${due}" th:href="@{/animals/{id}(id=${s.animal.id})}">
+                    <span class="badge-icon" th:with="ic=${@ui.icon(s.animal.species)}"><svg class="i"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                    <div class="row-main">
+                        <strong th:text="${s.animal.name} + ' · ' + ${s.protocol.vaccineName}"></strong>
+                        <small th:text="'Owner ' + ${s.animal.owner.name} + ' · ' + ${s.dosesGiven} + ' doses given'"></small>
+                    </div>
+                    <span class="status" th:classappend="${s.nextDue.isBefore(today)} ? 's-warn' : 's-info'"
+                          th:text="(${s.nextDue.isBefore(today)} ? 'Overdue ' : 'Due ') + ${#temporals.format(s.nextDue, 'd MMM')}"></span>
+                </a>
+            </div>
+
+            <h2 class="section-title section-gap">Protocols</h2>
+            <div class="panel">
+                <div class="empty" th:if="${protocols.isEmpty()}">
+                    <span class="empty-icon"><svg th:replace="~{layout :: icon('syringe')}"></svg></span>
+                    <p>No protocols yet. Create the first one with the form.</p>
+                </div>
+                <table class="table" th:unless="${protocols.isEmpty()}">
+                    <thead><tr><th>Vaccine</th><th>Species</th><th>First series</th><th>Booster</th></tr></thead>
+                    <tbody>
+                    <tr th:each="p : ${protocols}">
+                        <td><strong th:text="${p.vaccineName}"></strong></td>
+                        <td th:text="${@ui.species(p.species)}"></td>
+                        <td th:text="${p.initialDoses} + (${p.initialDoses == 1} ? ' dose' : ' doses, ' + ${p.weeksBetweenDoses} + ' weeks apart')"></td>
+                        <td th:text="'Every ' + ${p.boosterIntervalMonths} + ' months'"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="section-head section-gap">
+                <h2 class="section-title">Reminders sent</h2>
+                <form method="get" th:action="@{/vaccinations}">
+                    <label class="select-pill"><svg th:replace="~{layout :: icon('mail')}"></svg>
+                        <select name="type" onchange="this.form.submit()" aria-label="Kind of notification">
+                            <option value="">All notifications</option>
+                            <option th:each="t : ${notificationTypes}" th:value="${t}" th:text="${@ui.label(t)}" th:selected="${t == notificationType}"></option>
+                        </select></label>
+                </form>
+            </div>
+            <div class="panel">
+                <div class="empty" th:if="${notifications.isEmpty()}">
+                    <span class="empty-icon"><svg th:replace="~{layout :: icon('mail')}"></svg></span>
+                    <p>No notifications sent yet.</p>
+                </div>
+                <div class="row-item" th:each="n : ${notifications}">
+                    <span class="badge-icon"><svg th:replace="~{layout :: icon('mail')}"></svg></span>
+                    <div class="row-main">
+                        <strong th:text="${n.recipient}">owner@example.com</strong>
+                        <small th:text="${n.message}"></small>
+                    </div>
+                    <small th:text="${#temporals.format(n.sentAt, 'd MMM HH:mm')}"></small>
+                </div>
+            </div>
+        </section>
+
+        <aside class="form-card sticky">
+            <span class="form-icon"><svg th:replace="~{layout :: icon('plus')}"></svg></span>
+            <h2>New protocol</h2>
+            <p class="muted">A first series of doses a few weeks apart, then a booster every few months.</p>
+            <form method="post" th:action="@{/vaccinations/protocols}" class="form">
+                <label>Vaccine <input name="vaccineName" required placeholder="Rabies"></label>
+                <label>Species
+                    <select name="species">
+                        <option th:each="s : ${species}" th:value="${s}" th:text="${@ui.species(s)}"></option>
+                    </select></label>
+                <div class="form-row even">
+                    <label>Doses in first series <input name="initialDoses" type="number" min="1" value="1" required></label>
+                    <label>Weeks between <input name="weeksBetweenDoses" type="number" min="0" value="0" required></label>
+                </div>
+                <label>Booster every (months) <input name="boosterIntervalMonths" type="number" min="1" value="12" required></label>
+                <button class="btn btn-primary btn-block" type="submit">Create protocol</button>
+            </form>
+        </aside>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

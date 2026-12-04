@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Something went wrong')}"></head>
+<body class="center-body">
+<section class="problem">
+    <span class="empty-icon warn"><svg th:replace="~{layout :: icon('warning')}"></svg></span>
+    <p class="eyebrow" th:text="'Error ' + ${status}">Error 404</p>
+    <h1 th:text="${status == 403} ? 'This page is not for your role' : (${status == 404} ? 'Page not found' : 'Something went wrong')">Page not found</h1>
+    <p class="muted" th:text="${status == 403} ? 'Ask the clinic manager if you need access.' : (${status == 404} ? 'The address may be mistyped, or the page has moved.' : 'Please try again. If it keeps happening, tell the clinic manager.')"></p>
+    <a class="btn btn-primary" th:href="@{/}">Back to the dashboard</a>
+</section>
+</body>
+</html>

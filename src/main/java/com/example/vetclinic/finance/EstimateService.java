@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 
 @Service
 @Transactional
@@ -50,6 +51,23 @@ public class EstimateService {
         Estimate estimate = estimates.findById(id).orElseThrow(() -> new ResourceNotFoundException("Estimate", id));
         access.requireLocation(actor, estimate.getLocation());
         return EstimateResponse.from(estimate);
+    }
+
+    /**
+     * A client's estimates that the actor may see: a receptionist sees those of their own
+     * location, a manager those of the whole clinic (the same rule as invoices).
+     */
+    @Transactional(readOnly = true)
+    public List<EstimateResponse> listForClient(Long actorId, String clientId) {
+        Employee actor = access.employee(actorId);
+        List<Estimate> results;
+        if (actor instanceof ClinicManager manager && manager.getClinic() != null) {
+            results = estimates.findByClientIdAndLocationClinicIdOrderByIdDesc(clientId, manager.getClinic().getId());
+        } else {
+            Location location = access.requireReceptionist(actor).getLocation();
+            results = estimates.findByClientIdAndLocationIdOrderByIdDesc(clientId, location.getId());
+        }
+        return results.stream().map(EstimateResponse::from).toList();
     }
 
     public BudgetResponse setBudget(Long actorId, String clientId, BigDecimal amount) {

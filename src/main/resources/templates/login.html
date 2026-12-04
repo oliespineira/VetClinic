@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Sign in')}"></head>
+<body class="login-body">
+<main class="login">
+    <section class="login-hero">
+        <a th:replace="~{layout :: logo}"></a>
+        <div>
+            <h1><span class="highlight">Veterinary care</span><br>for every pet, at every branch.</h1>
+            <p>Appointments, medical records, vaccinations, stock and billing in one place.</p>
+        </div>
+        <ul class="features">
+            <li><span><svg th:replace="~{layout :: icon('calendar')}"></svg></span>Appointments</li>
+            <li><span><svg th:replace="~{layout :: icon('stethoscope')}"></svg></span>Medical records</li>
+            <li><span><svg th:replace="~{layout :: icon('package')}"></svg></span>Stock &amp; billing</li>
+        </ul>
+        <svg class="hero-watermark"><use th:href="@{/img/icons.svg} + '#i-paw'"></use></svg>
+    </section>
+
+    <section class="login-panel">
+        <form class="login-form" th:action="@{/login}" method="post">
+            <p class="eyebrow">Staff area</p>
+            <h2>Sign in</h2>
+            <p class="muted">Use the email and password from your clinic account.</p>
+
+            <div class="toast err" th:if="${param.error}">
+                <svg th:replace="~{layout :: icon('warning')}"></svg><p>Wrong email or password.</p></div>
+            <div class="toast ok" th:if="${param.logout}">
+                <svg th:replace="~{layout :: icon('check-circle')}"></svg><p>You have been signed out.</p></div>
+
+            <label>Email <input id="username" name="username" type="email" autocomplete="username" required autofocus></label>
+            <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required></label>
+            <button class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+            <p class="help"><svg th:replace="~{layout :: icon('lock')}"></svg>Forgot your password? Ask your clinic manager to reset it.</p>
+        </form>
+    </section>
+</main>
+</body>
+</html>

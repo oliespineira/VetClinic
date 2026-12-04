@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('My account')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page narrow">
+    <section class="profile">
+        <span class="avatar avatar-lg" th:text="${@ui.initials(me.name)}">LM</span>
+        <div class="profile-main">
+            <p class="chip-dark" th:text="${@ui.role(me.role)}">Receptionist</p>
+            <h1 th:text="${me.name}">Lucia Moreno</h1>
+            <ul class="meta meta-light">
+                <li><svg th:replace="~{layout :: icon('mail')}"></svg><span th:text="${me.email}"></span></li>
+                <li th:if="${me.location}"><svg th:replace="~{layout :: icon('map-pin')}"></svg><span th:text="${me.location.name}"></span></li>
+            </ul>
+        </div>
+        <svg class="hero-watermark"><use th:href="@{/img/icons.svg} + '#i-paw'"></use></svg>
+    </section>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="form-card">
+        <span class="form-icon"><svg th:replace="~{layout :: icon('lock')}"></svg></span>
+        <h2>Change password</h2>
+        <p class="muted">At least 8 characters. Your name, role and branch can only be changed by the clinic manager.</p>
+        <form method="post" th:action="@{/account/password}" class="form">
+            <label>Current password <input name="currentPassword" type="password" required autocomplete="current-password"></label>
+            <div class="form-row even">
+                <label>New password <input name="newPassword" type="password" minlength="8" required autocomplete="new-password"></label>
+                <label>Repeat new password <input name="confirmPassword" type="password" minlength="8" required autocomplete="new-password"></label>
+            </div>
+            <button class="btn btn-primary" type="submit">Change password</button>
+        </form>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

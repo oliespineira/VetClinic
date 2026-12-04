@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${animal.name})}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <a class="back" th:href="@{/clients/{id}(id=${animal.owner.id})}"><svg th:replace="~{layout :: icon('arrow-left')}"></svg><span th:text="${animal.owner.name}">Owner</span></a>
+
+    <section class="profile">
+        <span class="species species-lg" th:with="ic=${@ui.icon(animal.species)}"><svg class="i"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+        <div class="profile-main">
+            <p class="chip-dark" th:text="${@ui.species(animal.species)} + ' · ' + ${animal.id}">Dog · PET-0001</p>
+            <h1 th:text="${animal.name}">Rex</h1>
+            <ul class="meta meta-light">
+                <li><svg th:replace="~{layout :: icon('users')}"></svg><span th:text="'Owner: ' + ${animal.owner.name}"></span></li>
+                <li><svg th:replace="~{layout :: icon('cake')}"></svg><span th:text="${@ui.age(animal.dateOfBirth)}"></span></li>
+                <li><svg th:replace="~{layout :: icon('scales')}"></svg><span th:text="${animal.weightKg != null} ? ${animal.weightKg} + ' kg' : 'Not weighed'"></span></li>
+                <li th:if="${animal instanceof T(com.example.vetclinic.clientsandpatients.CompanionAnimal) and animal.microchipNumber != null}">
+                    <svg th:replace="~{layout :: icon('chip')}"></svg><span th:text="${animal.microchipNumber}"></span></li>
+                <li th:if="${animal instanceof T(com.example.vetclinic.clientsandpatients.FarmAnimal)}">
+                    <svg th:replace="~{layout :: icon('tag')}"></svg><span th:text="'Ear tag ' + ${animal.earTagNumber}"></span></li>
+            </ul>
+        </div>
+        <div class="profile-stat"><strong th:text="${history.size()}">0</strong><span th:text="${history.size() == 1} ? 'visit' : 'visits'">visits</span></div>
+        <svg class="hero-watermark"><use th:href="@{/img/icons.svg} + '#i-paw'"></use></svg>
+    </section>
+    <p class="notice" th:if="${animal instanceof T(com.example.vetclinic.clientsandpatients.FarmAnimal) and !animal.isSafeToSell(today)}">
+        <svg th:replace="~{layout :: icon('hourglass')}"></svg>
+        <span th:text="'Withdrawal period: milk and meat cannot be sold until ' + ${#temporals.format(animal.withdrawalEndDate, 'd MMM yyyy')}"></span></p>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="split">
+        <!-- ============================================================ history -->
+        <section>
+            <h2 class="section-title">Medical history</h2>
+            <div class="panel empty" th:if="${history.isEmpty()}">
+                <span class="empty-icon"><svg th:replace="~{layout :: icon('stethoscope')}"></svg></span>
+                <p>No visits recorded yet.</p>
+            </div>
+
+            <article class="record" th:each="r : ${history}">
+                <header class="record-head">
+                    <div>
+                        <p class="eyebrow" th:text="${#temporals.format(r.date, 'EEEE d MMMM yyyy')}">Visit</p>
+                        <h3 th:text="${r.diagnosis} ?: 'Visit'">Healthy</h3>
+                        <p class="muted" th:if="${r.notes}" th:text="${r.notes}"></p>
+                    </div>
+                    <dl class="record-facts">
+                        <div><dt>Weight</dt><dd th:text="${r.weightKg} + ' kg'"></dd></div>
+                        <div th:if="${r.appointment}"><dt>Appointment</dt><dd th:text="${r.appointment}"></dd></div>
+                        <div><dt>Total</dt><dd th:text="${@ui.money(r.totalCost)}"></dd></div>
+                    </dl>
+                </header>
+
+                <p class="muted small-pad" th:if="${r.treatments.isEmpty()}">No treatments in this visit yet.</p>
+                <div class="treatment" th:each="t : ${r.treatments}">
+                    <div class="treatment-row">
+                        <span class="badge-icon" th:with="ic=${t.type == 'Vaccine'} ? 'syringe' : (${t.type == 'Medication'} ? 'first-aid' : 'stethoscope')">
+                            <svg class="i"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                        <div class="row-main">
+                            <strong th:text="${t.description}">Rabies vaccine</strong>
+                            <small th:text="${t.type} + ' · ' + ${t.performedBy} + ' · #' + ${t.id}"></small>
+                        </div>
+                        <span class="status" th:if="${t.surgeryStatus}"
+                              th:classappend="${t.surgeryStatus == 'COMPLETED'} ? 's-ok' : (${t.surgeryStatus == 'CANCELLED'} ? 's-muted' : 's-info')"
+                              th:text="${@ui.labelText(t.surgeryStatus)}"></span>
+                        <strong class="cost" th:text="${@ui.money(t.cost)}">18,50 €</strong>
+                    </div>
+
+                    <!-- surgery details and steps -->
+                    <div class="surgery" th:if="${t.surgeryStatus}">
+                        <span th:text="'Estimate ' + ${@ui.money(t.estimatedCost)}"></span>
+                        <span th:classappend="${t.consentSigned} ? 'ok' : 'warn'"
+                              th:text="${t.consentSigned} ? 'Consent signed' : 'Consent needed'"></span>
+                        <span th:if="${t.followUpAppointment}" th:text="'Follow-up ' + ${t.followUpAppointment}"></span>
+                    </div>
+                    <div class="actions" th:if="${t.surgeryStatus == 'PLANNED'}">
+                        <th:block th:unless="${t.consentSigned}">
+                            <form method="post" th:action="@{/surgeries/{id}/consent(id=${t.id})}">
+                                <input type="hidden" name="animalId" th:value="${animal.id}"><input type="hidden" name="accepted" value="true">
+                                <button class="btn btn-soft btn-sm" type="submit">Owner signs consent</button></form>
+                            <form method="post" th:action="@{/surgeries/{id}/consent(id=${t.id})}">
+                                <input type="hidden" name="animalId" th:value="${animal.id}"><input type="hidden" name="accepted" value="false">
+                                <button class="btn btn-link btn-sm" type="submit">Owner refuses</button></form>
+                        </th:block>
+                        <details class="mini" th:if="${isSurgeon}">
+                            <summary>Complete surgery</summary>
+                            <form method="post" th:action="@{/surgeries/{id}/complete(id=${t.id})}" class="form">
+                                <input type="hidden" name="animalId" th:value="${animal.id}">
+                                <label>Final cost (€) <input name="finalCost" type="number" min="0" step="0.01" required th:value="${t.estimatedCost}"></label>
+                                <div class="form-row">
+                                    <label>Follow-up appointment <input name="followUpStart" type="datetime-local" required data-default="week"></label>
+                                    <label>Minutes <input name="followUpMinutes" type="number" min="5" max="480" step="5" value="30" required></label>
+                                </div>
+                                <button class="btn btn-primary btn-sm" type="submit">Complete and book follow-up</button>
+                            </form>
+                        </details>
+                        <form method="post" th:if="${isSurgeon}" th:action="@{/surgeries/{id}/cancel(id=${t.id})}">
+                            <input type="hidden" name="animalId" th:value="${animal.id}">
+                            <button class="btn btn-link danger btn-sm" type="submit">Cancel surgery</button></form>
+                    </div>
+
+                    <div class="actions">
+                        <details class="mini" th:if="${canChangeCost}">
+                            <summary>Change cost</summary>
+                            <form method="post" th:action="@{/treatments/{id}/cost(id=${t.id})}" class="form inline-form">
+                                <input type="hidden" name="animalId" th:value="${animal.id}">
+                                <input name="newCost" type="number" min="0" step="0.01" required th:value="${t.cost}" aria-label="New cost">
+                                <button class="btn btn-soft btn-sm" type="submit">Save</button>
+                            </form>
+                        </details>
+                        <details class="mini" th:if="${isManager and (t.surgeryStatus == null or t.surgeryStatus == 'COMPLETED')}">
+                            <summary>Record vet commission</summary>
+                            <form method="post" th:action="@{/treatments/{id}/commission(id=${t.id})}" class="form inline-form">
+                                <input type="hidden" name="animalId" th:value="${animal.id}">
+                                <select name="ruleType" aria-label="Rule">
+                                    <option th:each="rt : ${ruleTypes}" th:value="${rt}" th:text="${rt.name() == 'PERCENTAGE'} ? 'Percentage (%)' : 'Fixed fee (€)'"></option>
+                                </select>
+                                <input name="value" type="number" min="0" step="0.01" required placeholder="60" aria-label="Value">
+                                <button class="btn btn-soft btn-sm" type="submit">Record</button>
+                            </form>
+                        </details>
+                    </div>
+                </div>
+
+                <!-- add treatments to this visit -->
+                <div class="add-treatment" th:if="${canTreat}">
+                    <details class="mini">
+                        <summary><svg th:replace="~{layout :: icon('syringe')}"></svg>Give a vaccine</summary>
+                        <form method="post" th:action="@{/records/{id}/vaccines(id=${r.id})}" class="form">
+                            <input type="hidden" name="animalId" th:value="${animal.id}">
+                            <div class="form-row even">
+                                <label>Vaccine <input name="vaccineName" required placeholder="Rabies"></label>
+                                <label>Dose number <input name="doseNumber" type="number" min="1" value="1" required></label>
+                            </div>
+                            <label>Vaccination schedule <span class="opt">optional: moves the next due date</span>
+                                <select name="vaccinationScheduleId">
+                                    <option value="">None</option>
+                                    <option th:each="s : ${schedules}" th:value="${s.id}" th:text="${s.protocol.vaccineName} + ' (next due ' + ${s.nextDue} + ')'"></option>
+                                </select></label>
+                            <label>Product from stock <span class="opt">optional: one dose is taken from stock</span>
+                                <select name="productId">
+                                    <option value="">Not from stock</option>
+                                    <option th:each="p : ${vaccineProducts}" th:value="${p.id}" th:text="${p.name}"></option>
+                                </select></label>
+                            <label>Cost (€) <input name="cost" type="number" min="0" step="0.01" required placeholder="18.50"></label>
+                            <button class="btn btn-primary btn-sm" type="submit">Record vaccine</button>
+                        </form>
+                    </details>
+                    <details class="mini">
+                        <summary><svg th:replace="~{layout :: icon('first-aid')}"></svg>Give medication</summary>
+                        <form method="post" th:action="@{/records/{id}/medications(id=${r.id})}" class="form">
+                            <input type="hidden" name="animalId" th:value="${animal.id}">
+                            <label>Medicine <input name="medicineName" required placeholder="Amoxicillin"></label>
+                            <div class="form-row even">
+                                <label>Dose (mg per kg) <input name="dosePerKgMg" type="number" min="0.01" step="0.01" required placeholder="10"></label>
+                                <label>Days <input name="durationDays" type="number" min="1" value="7" required></label>
+                            </div>
+                            <p class="hint" th:text="'The dose is calculated from this visit\'s weight: ' + ${r.weightKg} + ' kg.'"></p>
+                            <label>Product from stock <span class="opt">optional</span>
+                                <select name="productId">
+                                    <option value="">Not from stock</option>
+                                    <option th:each="p : ${medicineProducts}" th:value="${p.id}"
+                                            th:text="${p.name} + (${p.prescriptionRequired} ? ' · prescription only' : '')"></option>
+                                </select></label>
+                            <label>Cost (€) <input name="cost" type="number" min="0" step="0.01" required placeholder="5.00"></label>
+                            <button class="btn btn-primary btn-sm" type="submit">Record medication</button>
+                        </form>
+                    </details>
+                    <details class="mini" th:if="${isSurgeon}">
+                        <summary><svg th:replace="~{layout :: icon('stethoscope')}"></svg>Plan a surgery</summary>
+                        <form method="post" th:action="@{/records/{id}/surgeries(id=${r.id})}" class="form">
+                            <input type="hidden" name="animalId" th:value="${animal.id}">
+                            <label>Procedure <input name="procedure" required placeholder="Spay"></label>
+                            <label>Estimated cost (€) <input name="estimatedCost" type="number" min="0" step="0.01" required placeholder="300"></label>
+                            <button class="btn btn-primary btn-sm" type="submit">Plan surgery</button>
+                        </form>
+                    </details>
+                </div>
+            </article>
+        </section>
+
+        <!-- ============================================================ side -->
+        <aside class="side-stack">
+            <div class="form-card" th:if="${canTreat}">
+                <span class="form-icon"><svg th:replace="~{layout :: icon('stethoscope')}"></svg></span>
+                <h2>Open a visit</h2>
+                <p class="muted">Record today's weight and findings, then add treatments to the visit.</p>
+                <form method="post" th:action="@{/animals/{id}/records(id=${animal.id})}" class="form">
+                    <label>Weight (kg) <input name="weightKg" type="number" min="0.01" step="0.01" required th:value="${animal.weightKg}"></label>
+                    <label>Diagnosis <input name="diagnosis" placeholder="Annual check-up"></label>
+                    <label>Notes <input name="notes" placeholder="Optional"></label>
+                    <label>Appointment <span class="opt">optional</span>
+                        <select name="appointmentReference">
+                            <option value="">No appointment</option>
+                            <option th:each="a : ${appointments}" th:value="${a.reference}"
+                                    th:text="${a.reference} + ' · ' + ${#temporals.format(a.start, 'd MMM HH:mm')}"></option>
+                        </select></label>
+                    <button class="btn btn-primary btn-block" type="submit">Open visit</button>
+                </form>
+            </div>
+
+            <div class="form-card">
+                <span class="form-icon"><svg th:replace="~{layout :: icon('syringe')}"></svg></span>
+                <h2>Vaccinations</h2>
+                <p class="muted" th:if="${schedules.isEmpty()}">Not on any vaccination schedule yet.</p>
+                <ul class="schedules">
+                    <li th:each="s : ${schedules}">
+                        <div class="row-main">
+                            <strong th:text="${s.protocol.vaccineName}">Rabies</strong>
+                            <small th:text="${s.dosesGiven} + (${s.dosesGiven == 1} ? ' dose' : ' doses') + (${s.lastDoseDate} != null ? ' · last ' + ${#temporals.format(s.lastDoseDate, 'd MMM yyyy')} : '')"></small>
+                        </div>
+                        <span class="status" th:classappend="${s.nextDue.isBefore(today)} ? 's-warn' : 's-info'"
+                              th:text="(${s.nextDue.isBefore(today)} ? 'Overdue ' : 'Due ') + ${#temporals.format(s.nextDue, 'd MMM yyyy')}"></span>
+                        <form method="post" th:action="@{/schedules/{id}/doses(id=${s.id})}" class="inline-form dose-form">
+                            <input type="hidden" name="animalId" th:value="${animal.id}">
+                            <input name="doseDate" type="date" required th:value="${today}" th:max="${today}" aria-label="Dose date">
+                            <button class="btn btn-soft btn-sm" type="submit">Dose given</button>
+                        </form>
+                    </li>
+                </ul>
+                <form method="post" th:action="@{/animals/{id}/schedules(id=${animal.id})}" class="form" th:unless="${protocols.isEmpty()}">
+                    <label>Add to a schedule
+                        <select name="protocolId">
+                            <option th:each="p : ${protocols}" th:value="${p.id}" th:text="${p.vaccineName}"></option>
+                        </select></label>
+                    <label>First dose due <input name="firstDueDate" type="date" required th:value="${today}"></label>
+                    <button class="btn btn-soft btn-block" type="submit">Add schedule</button>
+                </form>
+                <form method="post" th:action="@{/animals/{id}/schedules/required(id=${animal.id})}" th:unless="${protocols.isEmpty()}">
+                    <input type="hidden" name="firstDueDate" th:value="${today}">
+                    <button class="btn btn-link btn-block" type="submit" th:text="'Add every ' + ${@ui.species(animal.species).toLowerCase()} + ' protocol'">Add all</button>
+                </form>
+                <p class="hint" th:if="${protocols.isEmpty()}">No vaccination protocols for this species yet.
+                    <a th:href="@{/vaccinations}">Create one</a>.</p>
+            </div>
+        </aside>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

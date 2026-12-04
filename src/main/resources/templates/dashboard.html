@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Dashboard')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+
+    <section class="hero-grid">
+        <div class="hero">
+            <p class="chip-dark"><svg th:replace="~{layout :: icon('calendar')}"></svg>
+                <span th:text="${#temporals.format(today, 'EEEE d MMMM yyyy')}">Friday 4 December 2026</span></p>
+            <h1><span th:text="${@ui.greeting()} + ','">Good afternoon,</span>
+                <span class="highlight" th:text="${@ui.firstName(me.name)}">Lucia</span></h1>
+            <p class="hero-sub">
+                <span th:text="${overview.appointmentsToday.size()} + (${overview.appointmentsToday.size() == 1} ? ' appointment' : ' appointments') + ' today'"></span>
+                <span th:unless="${overview.lowStock.isEmpty()}"
+                      th:text="' · ' + ${overview.lowStock.size()} + (${overview.lowStock.size() == 1} ? ' product' : ' products') + ' to reorder'"></span>
+            </p>
+            <div class="hero-actions">
+                <a class="btn btn-white" th:href="@{/appointments}">Book appointment</a>
+                <a class="btn btn-ghost-light" th:href="@{/clients}">Register a client</a>
+            </div>
+            <svg class="hero-watermark"><use th:href="@{/img/icons.svg} + '#i-paw'"></use></svg>
+        </div>
+
+        <div class="glance">
+            <div class="glance-head">
+                <h2 class="section-title">At a glance</h2>
+                <form method="get" th:action="@{/}">
+                    <label class="select-pill"><svg th:replace="~{layout :: icon('buildings')}"></svg>
+                        <select name="locationId" onchange="this.form.submit()" aria-label="Branch">
+                            <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}"
+                                    th:selected="${l.id == selectedLocation}"></option>
+                        </select>
+                    </label>
+                </form>
+            </div>
+            <div class="glance-grid">
+                <div class="kpi"><span class="kpi-icon"><svg th:replace="~{layout :: icon('users')}"></svg></span>
+                    <strong th:text="${overview.clients}">0</strong>
+                    <span th:text="${overview.clients == 1} ? 'client' : 'clients'">clients</span></div>
+                <div class="kpi"><span class="kpi-icon"><svg th:replace="~{layout :: icon('paw')}"></svg></span>
+                    <strong th:text="${overview.animals}">0</strong>
+                    <span th:text="${overview.animals == 1} ? 'patient' : 'patients'">patients</span></div>
+                <div class="kpi"><span class="kpi-icon"><svg th:replace="~{layout :: icon('sparkle')}"></svg></span>
+                    <strong th:text="${overview.newAnimalsThisMonth}">0</strong><span>new this month</span></div>
+                <a class="kpi" th:href="@{/stock(locationId=${selectedLocation})}" th:classappend="${!overview.lowStock.isEmpty()} ? 'kpi-warn'">
+                    <span class="kpi-icon"><svg th:replace="~{layout :: icon('package')}"></svg></span>
+                    <strong th:text="${overview.lowStock.size()}">0</strong><span>to reorder</span></a>
+            </div>
+        </div>
+    </section>
+
+    <section class="dash-grid">
+        <div>
+            <div class="section-head">
+                <h2 class="section-title">Today's appointments</h2>
+                <a class="link" th:href="@{/appointments}">Full week <svg th:replace="~{layout :: icon('arrow-right')}"></svg></a>
+            </div>
+            <div class="panel">
+                <div class="empty" th:if="${overview.appointmentsToday.isEmpty()}">
+                    <span class="empty-icon"><svg th:replace="~{layout :: icon('calendar')}"></svg></span>
+                    <p>No appointments today at this branch.</p>
+                </div>
+                <div class="row-item" th:each="a : ${overview.appointmentsToday}">
+                    <time th:text="${#temporals.format(a.start, 'HH:mm')}">09:00</time>
+                    <span class="badge-icon"><svg class="i" aria-hidden="true" th:with="ic=${@ui.icon(a.animal.species)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                    <div class="row-main">
+                        <strong th:text="${a.animal.name}">Rex</strong>
+                        <small th:text="${@ui.label(a.type)} + ' · ' + ${a.vet.name}"></small>
+                    </div>
+                    <span class="status" th:classappend="${@ui.statusClass(a.status)}" th:text="${@ui.label(a.status)}"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="side-col">
+            <div class="blue-card" th:if="${finance}">
+                <h3><svg th:replace="~{layout :: icon('wallet')}"></svg>This month</h3>
+                <dl class="money-list">
+                    <div><dt>Invoiced</dt><dd th:text="${@ui.money(finance.currentMonth.invoiced)}"></dd></div>
+                    <div><dt>Collected</dt><dd th:text="${@ui.money(finance.currentMonth.collected)}"></dd></div>
+                    <div><dt>Commissions paid</dt><dd th:text="${@ui.money(finance.currentMonth.commissionsPaid)}"></dd></div>
+                    <div><dt>Other expenses</dt><dd th:text="${@ui.money(finance.currentMonth.otherExpenses)}"></dd></div>
+                    <div><dt>Outstanding</dt><dd th:text="${@ui.money(finance.outstanding)}"></dd></div>
+                </dl>
+                <div class="net"><span>Net cash</span><strong th:text="${@ui.money(finance.currentMonth.netCash)}"></strong></div>
+            </div>
+
+            <div>
+                <div class="section-head">
+                    <h2 class="section-title">To reorder</h2>
+                    <a class="link" th:href="@{/stock(locationId=${selectedLocation})}">Stock <svg th:replace="~{layout :: icon('arrow-right')}"></svg></a>
+                </div>
+                <div class="panel">
+                    <div class="empty" th:if="${overview.lowStock.isEmpty()}">
+                        <span class="empty-icon ok"><svg th:replace="~{layout :: icon('check-circle')}"></svg></span>
+                        <p>Every product is above its minimum.</p>
+                    </div>
+                    <div class="row-item" th:each="p : ${overview.lowStock}">
+                        <span class="badge-icon warn"><svg class="i" aria-hidden="true" th:with="ic=${@ui.productIcon(p.type)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                        <div class="row-main"><strong th:text="${p.name}"></strong>
+                            <small th:text="'Minimum ' + ${p.minimumStock} + ' units'"></small></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

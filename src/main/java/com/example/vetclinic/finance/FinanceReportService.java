@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -82,6 +83,18 @@ public class FinanceReportService {
         }
         return new ExpenseResponse(expense.getId(), expense.getLocation().getId(), expense.getReference(),
                 expense.getDescription(), expense.getAmount(), expense.getExpenseDate());
+    }
+
+    /** The expenses recorded in a month across the manager's clinic, newest first. */
+    @Transactional(readOnly = true)
+    public List<ExpenseResponse> expensesForMonth(Long actorId, YearMonth month) {
+        Clinic clinic = access.manager(actorId).getClinic();
+        return expenses.findByLocationClinicIdAndExpenseDateBetween(clinic.getId(), month.atDay(1), month.atEndOfMonth())
+                .stream()
+                .sorted(Comparator.comparing(Expense::getExpenseDate).reversed())
+                .map(e -> new ExpenseResponse(e.getId(), e.getLocation().getId(), e.getReference(),
+                        e.getDescription(), e.getAmount(), e.getExpenseDate()))
+                .toList();
     }
 
     private MonthlyReport summarizeMonth(Long clinicId, YearMonth month) {

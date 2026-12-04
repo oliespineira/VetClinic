@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Staff')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <div class="page-head">
+        <div>
+            <p class="eyebrow">Clinic manager</p>
+            <h1>Staff accounts</h1>
+            <p class="lead">Staff cannot sign up themselves: you create each account and choose its role, which decides what the person can do.</p>
+        </div>
+    </div>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="split">
+        <section>
+            <div class="panel">
+                <div class="row-item staff-row" th:each="e : ${staff}" th:classappend="${!e.active} ? 'is-done'">
+                    <span class="avatar" th:text="${@ui.initials(e.name)}">LM</span>
+                    <div class="row-main">
+                        <strong th:text="${e.name}">Lucia Moreno</strong>
+                        <small th:text="${e.email} + (${e.location} != null ? ' · ' + ${e.location.name} : '')"></small>
+                    </div>
+                    <span class="status" th:classappend="${e.active} ? 's-info' : 's-muted'"
+                          th:text="${e.active} ? ${@ui.role(e.role)} : 'Deactivated'"></span>
+                    <div class="staff-actions" th:if="${e.active and e.id != me.id}">
+                        <details class="mini">
+                            <summary>Reset password</summary>
+                            <form method="post" th:action="@{/staff/{id}/password(id=${e.id})}" class="form inline-form">
+                                <input name="newPassword" type="password" minlength="8" required placeholder="New password" aria-label="New password" autocomplete="new-password">
+                                <button class="btn btn-soft btn-sm" type="submit">Save</button>
+                            </form>
+                        </details>
+                        <form method="post" th:action="@{/staff/{id}/deactivate(id=${e.id})}">
+                            <button class="btn btn-link danger btn-sm" type="submit">Deactivate</button></form>
+                    </div>
+                </div>
+            </div>
+            <div class="grid-2 section-gap roles">
+                <div class="form-card"><h3 class="card-title"><svg th:replace="~{layout :: icon('users')}"></svg>Receptionist</h3>
+                    <p class="muted">Clients, appointments, invoices, payments, estimates and stock deliveries. Cannot change treatment costs or give prescription products.</p></div>
+                <div class="form-card"><h3 class="card-title"><svg th:replace="~{layout :: icon('stethoscope')}"></svg>Veterinarian</h3>
+                    <p class="muted">Visits, vaccines and medication, including prescription-only products.</p></div>
+                <div class="form-card"><h3 class="card-title"><svg th:replace="~{layout :: icon('first-aid')}"></svg>Veterinary surgeon</h3>
+                    <p class="muted">Everything a veterinarian does, plus planning and completing surgeries.</p></div>
+                <div class="form-card"><h3 class="card-title"><svg th:replace="~{layout :: icon('buildings')}"></svg>Clinic manager</h3>
+                    <p class="muted">Finance, budgets, commissions, staff accounts, the product catalogue and the audit log.</p></div>
+            </div>
+        </section>
+
+        <aside class="form-card sticky">
+            <span class="form-icon"><svg th:replace="~{layout :: icon('user-plus')}"></svg></span>
+            <h2>New account</h2>
+            <p class="muted">Give the employee their first password in person; they can change it under My account.</p>
+            <form method="post" th:action="@{/staff}" class="form" autocomplete="off">
+                <label>Full name <input name="name" required placeholder="Pablo Ruiz"></label>
+                <label>Work email <input name="email" type="email" required placeholder="name@pawcare.example"></label>
+                <label>Role
+                    <select name="role"><option th:each="r : ${roles}" th:value="${r}" th:text="${@ui.role(r)}"></option></select></label>
+                <label>Branch
+                    <select name="locationId"><option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}"></option></select></label>
+                <label>First password <span class="opt">at least 8 characters</span>
+                    <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+                <button class="btn btn-primary btn-block" type="submit">Create account</button>
+            </form>
+        </aside>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

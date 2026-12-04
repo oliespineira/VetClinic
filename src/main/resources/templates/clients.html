@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Clients')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <div class="page-head">
+        <div>
+            <p class="eyebrow">Clients &amp; patients</p>
+            <h1>Clients</h1>
+        </div>
+        <form method="get" th:action="@{/clients}" class="search">
+            <svg th:replace="~{layout :: icon('search')}"></svg>
+            <input name="name" th:value="${name}" placeholder="Search by name" aria-label="Search clients by name">
+        </form>
+    </div>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="split">
+        <section>
+            <div class="panel empty" th:if="${clients.isEmpty()}">
+                <span class="empty-icon"><svg th:replace="~{layout :: icon('search')}"></svg></span>
+                <p>No clients match that search.</p>
+            </div>
+            <div class="card-grid">
+                <article class="tile" th:each="c : ${clients}">
+                    <div class="tile-top">
+                        <span class="avatar" th:text="${@ui.initials(c.name)}">AG</span>
+                        <div><h3 th:text="${c.name}">Ana García</h3><small th:text="${c.id}">OWN-0001</small></div>
+                    </div>
+                    <ul class="meta">
+                        <li th:if="${c.email}"><svg th:replace="~{layout :: icon('mail')}"></svg><span th:text="${c.email}"></span></li>
+                        <li th:if="${c.phone}"><svg th:replace="~{layout :: icon('phone')}"></svg><span th:text="${c.phone}"></span></li>
+                    </ul>
+                    <div class="pets">
+                        <span class="pet-pill" th:each="a : ${c.animals}">
+                            <svg class="i" aria-hidden="true" th:with="ic=${@ui.icon(a.species)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg><span th:text="${a.name}"></span></span>
+                        <span class="pet-pill empty-pill" th:if="${c.animals.isEmpty()}">No patients yet</span>
+                    </div>
+                    <a class="btn btn-primary btn-block" th:href="@{/clients/{id}(id=${c.id})}">Open file</a>
+                    <svg class="tile-watermark"><use th:href="@{/img/icons.svg} + '#i-paw'"></use></svg>
+                </article>
+            </div>
+        </section>
+
+        <aside class="form-card sticky">
+            <span class="form-icon"><svg th:replace="~{layout :: icon('user-plus')}"></svg></span>
+            <h2>New client</h2>
+            <p class="muted">Register the owner first, then add their animals.</p>
+            <form method="post" th:action="@{/clients}" class="form">
+                <label>Full name <input name="name" required placeholder="Ana García"></label>
+                <label>Email <input name="email" type="email" placeholder="name@example.com"></label>
+                <label>Phone <input name="phone" placeholder="+34 600 000 000"></label>
+                <p class="hint">An email or a phone number is needed for vaccination reminders.</p>
+                <button class="btn btn-primary btn-block" type="submit">Register client</button>
+            </form>
+        </aside>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

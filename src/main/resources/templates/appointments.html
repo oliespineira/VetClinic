@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Appointments')}"></head>
+<body>
+<header th:replace="~{layout :: topbar}"></header>
+<main class="page">
+    <div class="page-head">
+        <div>
+            <p class="eyebrow">Next 7 days</p>
+            <h1>Appointments</h1>
+        </div>
+    </div>
+    <div th:replace="~{layout :: flash}"></div>
+
+    <div class="split">
+        <section>
+            <div class="panel empty" th:if="${days.isEmpty()}">
+                <span class="empty-icon"><svg th:replace="~{layout :: icon('calendar')}"></svg></span>
+                <p>Nothing booked for the next 7 days.</p>
+            </div>
+            <div class="day" th:each="d : ${days}">
+                <h2 class="section-title">
+                    <span th:text="${d.key == today} ? 'Today' : ${#temporals.format(d.key, 'EEEE')}">Today</span>
+                    <small th:text="${#temporals.format(d.key, 'd MMMM')}">4 December</small>
+                </h2>
+                <div class="panel">
+                    <div class="row-item" th:each="a : ${d.value}" th:classappend="${a.status.name() != 'SCHEDULED'} ? 'is-done'">
+                        <time><strong th:text="${#temporals.format(a.start, 'HH:mm')}">09:00</strong>
+                            <small th:text="${a.durationMinutes} + ' min'">30 min</small></time>
+                        <span class="badge-icon"><svg class="i" aria-hidden="true" th:with="ic=${@ui.icon(a.animal.species)}"><use th:href="@{/img/icons.svg} + '#i-' + ${ic}"></use></svg></span>
+                        <div class="row-main">
+                            <strong th:text="${a.animal.name} + ' · ' + ${@ui.label(a.type)}">Rex · Checkup</strong>
+                            <small th:text="${a.vet.name} + ' · ' + ${a.location.name} + ' · ' + ${a.reference}"></small>
+                        </div>
+                        <span class="status" th:classappend="${@ui.statusClass(a.status)}" th:text="${@ui.label(a.status)}"></span>
+                        <details class="mini reschedule" th:if="${a.status.name() == 'SCHEDULED'}">
+                            <summary>Move</summary>
+                            <form method="post" th:action="@{/appointments/{r}/reschedule(r=${a.reference})}" class="form">
+                                <div class="form-row">
+                                    <label>New start <input name="start" type="datetime-local" required th:value="${#temporals.format(a.start, 'yyyy-MM-dd''T''HH:mm')}"></label>
+                                    <label>Minutes <input name="durationMinutes" type="number" min="5" step="5" required th:value="${a.durationMinutes}"></label>
+                                </div>
+                                <button class="btn btn-primary btn-sm" type="submit">Reschedule</button>
+                            </form>
+                        </details>
+                        <div class="row-actions" th:if="${a.status.name() == 'SCHEDULED'}">
+                            <form method="post" th:action="@{/appointments/{r}/complete(r=${a.reference})}">
+                                <button class="icon-btn ok" title="Mark as completed" aria-label="Mark as completed">
+                                    <svg th:replace="~{layout :: icon('check')}"></svg></button></form>
+                            <form method="post" th:action="@{/appointments/{r}/no-show(r=${a.reference})}">
+                                <button class="icon-btn" title="Mark as no-show" aria-label="Mark as no-show">
+                                    <svg th:replace="~{layout :: icon('no-show')}"></svg></button></form>
+                            <form method="post" th:action="@{/appointments/{r}/cancel(r=${a.reference})}">
+                                <button class="icon-btn danger" title="Cancel appointment" aria-label="Cancel appointment">
+                                    <svg th:replace="~{layout :: icon('x')}"></svg></button></form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <aside class="form-card sticky">
+            <span class="form-icon"><svg th:replace="~{layout :: icon('calendar')}"></svg></span>
+            <h2>Book an appointment</h2>
+            <p class="muted">A vet or a patient can't be booked twice at the same time.</p>
+            <form method="post" th:action="@{/appointments}" class="form">
+                <label>Patient
+                    <select name="animalId" required>
+                        <option th:each="a : ${animals}" th:value="${a.id}" th:text="${a.name} + ' (' + ${a.owner.name} + ')'"></option>
+                    </select>
+                </label>
+                <label>Vet
+                    <select name="vetId" required>
+                        <option th:each="v : ${vets}" th:value="${v.id}" th:text="${v.name} + ' · ' + ${@ui.role(v.role)}"></option>
+                    </select>
+                </label>
+                <label>Branch
+                    <select name="locationId" required>
+                        <option th:each="l : ${locations}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == defaultLocation}"></option>
+                    </select>
+                </label>
+                <label>Type
+                    <select name="type">
+                        <option th:each="t : ${types}" th:value="${t}" th:text="${@ui.label(t)}"></option>
+                    </select>
+                </label>
+                <div class="form-row">
+                    <label>Start <input name="start" type="datetime-local" required></label>
+                    <label>Minutes <input name="durationMinutes" type="number" min="5" step="5" value="30" required></label>
+                </div>
+                <button class="btn btn-primary btn-block" type="submit">Book appointment</button>
+            </form>
+        </aside>
+    </div>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>
