@@ -29,7 +29,7 @@ public class InvoiceLine {
     @ManyToOne(fetch = FetchType.LAZY)
     private Product product;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 512)
     private String description;
 
     private int quantity;

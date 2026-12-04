@@ -10,6 +10,7 @@ import com.example.vetclinic.franchise.Employee;
 import com.example.vetclinic.franchise.Location;
 import com.example.vetclinic.inventory.InventoryService;
 import com.example.vetclinic.inventory.Product;
+import com.example.vetclinic.inventory.ProductType;
 import com.example.vetclinic.medical.treatment.MedicalRecord;
 import com.example.vetclinic.medical.treatment.Treatment;
 import com.example.vetclinic.medical.treatment.TreatmentRepository;
@@ -83,7 +84,7 @@ public class BillingService {
         }
         for (BillingRequests.ProductSale sale : request.products()) {
             Product product = inventory.getProduct(sale.productId());
-            if (product.isPrescriptionRequired()) {
+            if (product.getType() != ProductType.OTC || product.isPrescriptionRequired()) {
                 throw new UnauthorizedActionException("Only over-the-counter products can be sold on an invoice");
             }
             invoice.addLine(new InvoiceLine(invoice, product, sale.quantity()));
