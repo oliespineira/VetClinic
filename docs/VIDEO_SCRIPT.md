@@ -20,7 +20,7 @@ The logins for each role are in the table in `docs/RunningInstructions.txt` (sec
 ## Before you record
 
 1. **Start from clean sample data.** Stop the app if it runs, then delete the `data` folder in the project.
-2. **Build and test once:** `mvnw.cmd clean verify` → `BUILD SUCCESS`, `Tests run: 101, Failures: 0`. This also writes `target/team05_VetClinic.jar` and the coverage report `target/site/jacoco/index.html`.
+2. **Build and test once:** `mvnw.cmd clean verify` → `BUILD SUCCESS`, `Tests run: 102, Failures: 0`. This also writes `target/team05_VetClinic.jar` and the coverage report `target/site/jacoco/index.html`.
 3. **Start the app:** `java -jar target/team05_VetClinic.jar` and wait for `Started VetClinicApplication`.
 4. **Use one browser window per role** so you don't log out between scenes. For example: a normal Chrome window for the receptionist, an Incognito window for the manager, and Edge or a second Chrome profile for the vet/surgeon. Each window keeps its own login.
 5. Open in IntelliJ, in this order: `Employee.java`, `VetSurgeon.java`, `Treatment.java`, `Surgery.java`, `TreatmentService.java`, `AppointmentService.java`, `PaymentRule.java`, `VetClinicException.java`, `GlobalExceptionHandler.java`, `SecurityConfig.java`, `TreatmentServiceTest.java`.
@@ -168,7 +168,7 @@ Show the layers diagram in `docs/UML.md` section 5: *controller → service (all
 
 ### Scene 8 – Unit tests and coverage (1–2 min)
 
-1. Run `mvnw.cmd test` (or right-click `src/test/java` → Run All Tests in IntelliJ) → **101 tests, 0 failures**.
+1. Run `mvnw.cmd test` (or right-click `src/test/java` → Run All Tests in IntelliJ) → **102 tests, 0 failures**.
 2. Open `TreatmentServiceTest.java`. The names read like rules:
    - `planSurgery_byGeneralVet_isRejectedAsForbidden`
    - `completeSurgery_withoutConsent_isRejected`

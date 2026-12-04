@@ -9,13 +9,17 @@ import com.example.vetclinic.franchise.StaffRole;
 import com.example.vetclinic.security.EmployeeUserDetails;
 import jakarta.servlet.http.HttpServletRequest;
 import org.hibernate.Hibernate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * Shared by every web page controller in this package (not by the REST API):
@@ -26,6 +30,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 @ControllerAdvice(basePackageClasses = WebPageAdvice.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class WebPageAdvice {
+
+    private static final Logger log = LoggerFactory.getLogger(WebPageAdvice.class);
 
     private final EmployeeRepository employeeRepository;
 
@@ -68,5 +74,17 @@ public class WebPageAdvice {
         model.addAttribute("status", e.getStatus().value());
         model.addAttribute("message", e.getMessage());
         return "problem";
+    }
+
+    /**
+     * Anything unexpected on a page: log the details and show the normal error page.
+     * Without this the global REST handler would answer, and the browser would show its JSON.
+     */
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public String unexpected(Exception e, HttpServletRequest request, Model model) {
+        log.error("Unexpected error on page {}", request.getRequestURI(), e);
+        model.addAttribute("status", HttpStatus.INTERNAL_SERVER_ERROR.value());
+        return "error";
     }
 }

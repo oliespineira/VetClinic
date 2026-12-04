@@ -71,6 +71,17 @@ class AnimalServiceTest {
     }
 
     @Test
+    void register_rejectsFarmAnimalWithoutLivestockTypeAsBadRequest() {
+        when(animalRepository.findTopByOrderByIdDesc()).thenReturn(Optional.empty());
+
+        // Used to be a NullPointerException (500); it must be a normal 400 with a clear message.
+        BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> service.register("OWN-0001",
+                AnimalKind.FARM, "Bella", null, null, null, null, "ES-0123", null));
+        assertEquals(400, e.getStatus().value());
+        verify(animalRepository, never()).save(any());
+    }
+
+    @Test
     void register_rejectsMicrochipOnFarmAnimal() {
         when(animalRepository.findTopByOrderByIdDesc()).thenReturn(Optional.empty());
 
