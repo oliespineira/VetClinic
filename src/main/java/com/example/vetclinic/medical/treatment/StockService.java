@@ -2,9 +2,8 @@ package com.example.vetclinic.medical.treatment;
 
 /**
  * What the treatment slice needs from inventory. Defined here, on the side that
- * uses it, so treatments do not depend on how Person 1 builds the inventory.
- * When the real InventoryService exists, one small class implements this
- * interface by calling it, and PlaceholderStockService is deleted.
+ * uses it, so treatments do not depend on how inventory is built (dependency
+ * inversion). Implemented by InventoryService in the inventory package.
  */
 public interface StockService {
 
