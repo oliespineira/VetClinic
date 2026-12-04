@@ -28,4 +28,4 @@ The monthly report counts invoices by issue date and collections by payment date
 
 The test suite includes unit tests for the invoice and payment rules, plus Spring HTTP tests that use the real database and employee roles. `./mvnw clean verify` runs the tests and writes the JaCoCo report to `target/site/jacoco/index.html`.
 
-The combined suite passed 63 tests, including 13 finance tests. JaCoCo measured 80.1% line coverage overall and 93.2% in the finance package. The executable JAR also passed the invoice, commission, reporting, stock rollback, and concurrent payment scenarios in a separate macOS guest running a standalone Java 21 runtime.
+The combined suite passed 63 tests, including 13 finance tests. JaCoCo measured 80.1% line coverage overall and 93.1% in the finance package. The original finance JAR also passed the invoice, commission, reporting, stock rollback, and concurrent payment scenarios in a separate macOS guest with a standalone Java 21 runtime. The cleanup build repeated those scenarios against the latest main branch on the development Mac.
