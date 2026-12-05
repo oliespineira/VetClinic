@@ -3,6 +3,7 @@ package com.example.vetclinic.medical.treatment;
 import com.example.vetclinic.audit.AuditService;
 import com.example.vetclinic.clientsandpatients.*;
 import com.example.vetclinic.common.exception.NotFoundException;
+import com.example.vetclinic.franchise.ClinicManager;
 import com.example.vetclinic.franchise.Employee;
 import com.example.vetclinic.franchise.EmployeeRepository;
 import com.example.vetclinic.franchise.Location;
@@ -252,6 +253,64 @@ class TreatmentServiceTest {
 
         verify(auditService).record(eq(generalVet), eq("Vaccine"), eq(30L), eq("cost"), eq(oldCost), eq(newCost));
         assertThat(vaccine.getCost()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void changeCost_ofAnotherVetsCase_isRejectedAsForbidden() {
+        VetGeneral otherVet = new VetGeneral(4L, "Dr Jones", "jones@clinic.com");
+        givenEmployee(otherVet);
+        Vaccine vaccine = new Vaccine(VISIT_DATE, new BigDecimal("35.00"), generalVet, "Rabies", 1, null, null);
+        ReflectionTestUtils.setField(vaccine, "id", 30L);
+        when(treatmentRepository.findById(30L)).thenReturn(Optional.of(vaccine));
+
+        UnauthorizedActionException e = assertThrows(UnauthorizedActionException.class,
+                () -> treatmentService.changeCost(otherVet.getId(), 30L, new BigDecimal("1.00")));
+
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(vaccine.getCost()).isEqualByComparingTo("35.00");
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void changeCost_byClinicManager_isAllowedOnAnyCase() {
+        ClinicManager manager = new ClinicManager(5L, "Marta Gil", "manager@clinic.com", null);
+        givenEmployee(manager);
+        Vaccine vaccine = new Vaccine(VISIT_DATE, new BigDecimal("35.00"), generalVet, "Rabies", 1, null, null);
+        ReflectionTestUtils.setField(vaccine, "id", 30L);
+        when(treatmentRepository.findById(30L)).thenReturn(Optional.of(vaccine));
+        when(treatmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        treatmentService.changeCost(manager.getId(), 30L, new BigDecimal("30.00"));
+
+        assertThat(vaccine.getCost()).isEqualByComparingTo("30.00");
+        verify(auditService).record(eq(manager), eq("Vaccine"), eq(30L), eq("cost"), any(), any());
+    }
+
+    @Test
+    void completeSurgery_byAnotherSurgeon_isRejectedAsForbidden() {
+        VetSurgeon otherSurgeon = new VetSurgeon(6L, "Dr Brown", "brown@clinic.com");
+        givenEmployee(otherSurgeon);
+        Surgery surgery = plannedSurgery();
+        surgery.attachConsent(new ConsentForm(owner, true, LocalDateTime.of(2026, 11, 30, 18, 0)));
+
+        assertThrows(UnauthorizedActionException.class, () -> treatmentService.completeSurgery(
+                otherSurgeon.getId(), SURGERY_ID, FINAL_COST, FOLLOW_UP_START, 30));
+
+        assertThat(surgery.getStatus()).isEqualTo(SurgeryStatus.PLANNED);
+        verifyNoInteractions(appointmentService, auditService);
+    }
+
+    @Test
+    void signConsent_isAuditedWithWhoRecordedTheOwnersAnswer() {
+        givenEmployee(receptionist);
+        plannedSurgery();
+        when(surgeryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Surgery surgery = treatmentService.signConsent(receptionist.getId(), SURGERY_ID, true);
+
+        assertThat(surgery.hasValidConsent()).isTrue();
+        assertThat(surgery.getConsentForm().getSignedBy()).isSameAs(owner);
+        verify(auditService).record(receptionist, "Surgery", SURGERY_ID, "consent", null, "ACCEPTED");
     }
 
     @Test

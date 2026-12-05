@@ -11,6 +11,9 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.csrf.CsrfException;
 
 /**
  * Two security setups, one per kind of client.
@@ -25,7 +28,10 @@ import org.springframework.security.web.SecurityFilterChain;
  *
  * Swagger UI and the API description are public so the API can be explored in a browser;
  * every request Swagger sends to /api still needs a login, given once with the Authorize
- * button (see OpenApiConfig). The H2 console is open for development and grading.
+ * button (see OpenApiConfig).
+ *
+ * The H2 console gives direct access to the whole database, so only a logged-in clinic
+ * manager can open it. Otherwise anyone could read or change the data without an account.
  */
 @Configuration
 @EnableWebSecurity
@@ -53,15 +59,33 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/login", "/error", "/css/**", "/js/**", "/img/**", "/fonts/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                        .requestMatchers(PathRequest.toH2Console()).permitAll()
+                        .requestMatchers(PathRequest.toH2Console()).hasRole("CLINIC_MANAGER")
                         .requestMatchers("/staff/**", "/audit/**", "/finance/**").hasRole("CLINIC_MANAGER")
                         .anyRequest().authenticated())
                 // The H2 console is a separate tool with its own forms and frames
                 .csrf(csrf -> csrf.ignoringRequestMatchers(PathRequest.toH2Console()))
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
-                .logout(logout -> logout.logoutSuccessUrl("/login?logout"));
+                .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
+                .exceptionHandling(ex -> ex.accessDeniedHandler(webAccessDeniedHandler()));
         return http.build();
+    }
+
+    /**
+     * A form older than the session (left open too long, or the app was restarted) has an
+     * out-of-date CSRF token. That is not a missing permission, so send the user back to sign
+     * in instead of showing "this page is not for your role". Real permission errors still get
+     * the normal 403 page.
+     */
+    private static AccessDeniedHandler webAccessDeniedHandler() {
+        AccessDeniedHandler standard = new AccessDeniedHandlerImpl();
+        return (request, response, denied) -> {
+            if (denied instanceof CsrfException) {
+                response.sendRedirect(request.getContextPath() + "/login?expired");
+            } else {
+                standard.handle(request, response, denied);
+            }
+        };
     }
 
     @Bean

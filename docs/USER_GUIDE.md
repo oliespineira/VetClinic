@@ -1,7 +1,12 @@
 # VetClinic – User Guide
 
+VetClinic is used in the browser. Start the application (see `RunningInstructions.txt`) and open **http://localhost:8080**. Everything you enter is saved, so it is still there after a restart.
+
+The same features are also available as a REST API for testing (Swagger UI, Postman or curl), described at the end of each section.
+
 ## 1. Logging in
-VetClinic is a REST API. Every request is made as a logged-in employee using HTTP Basic authentication (email and password). Your role is determined by your employee type and decides what you can do.
+
+Open http://localhost:8080. You are sent to the **Sign in** page. Log in with your email and password. Your role decides which pages and buttons you see.
 
 | Role | Email | Password |
 |---|---|---|
@@ -10,54 +15,114 @@ VetClinic is a REST API. Every request is made as a logged-in employee using HTT
 | Surgeon | surgeon@pawcare.example | surgeon123 |
 | Clinic manager | manager@pawcare.example | manager123 |
 
+To switch role, open the account menu (top right) and log out, then sign in with another account. **My account** in the same menu lets you change your own password.
+
+**API:** every request needs the same email and password with HTTP Basic authentication.
+- **Swagger UI:** http://localhost:8080/swagger-ui.html → **Authorize** → log in → **Try it out** on any endpoint.
 - **Postman:** Authorization tab → Type: Basic Auth → enter email and password.
 - **curl:** `curl -u vet@pawcare.example:vet123 http://localhost:8080/api/medical-records/1`
 
-If the login is missing or wrong, the API answers **401 Unauthorized**. If you are logged in but your role is not allowed to do something, it answers **403 Forbidden** with a message explaining why.
+If the login is missing or wrong, the API answers **401 Unauthorized**. If you are logged in but your role is not allowed to do something, it answers **403 Forbidden** with a message explaining why. In the browser, the same message appears at the top of the page.
 
-## 2. What each role can do
+## 2. The pages
+
+| Page | What it is for | Who sees it |
+|---|---|---|
+| **Dashboard** | Today's appointments and products that need reordering | Everyone |
+| **Clients** | Search clients, register a new one, open a client | Everyone |
+| Client page | Contact details, the client's animals (**Add a patient**), and **Billing**: estimates, invoices, payments and budget | Everyone (budget: manager) |
+| Animal page | The patient file: weight, **Open a visit**, the medical history with every treatment, vaccination schedules and appointments | Everyone (treatments: vets) |
+| **Appointments** | The day's appointments per vet, **Book an appointment**, reschedule, complete, mark as no-show, cancel | Everyone |
+| **Vaccinations** | Vaccinations due soon, reminders already sent, **Send due reminders now**, vaccination protocols | Everyone |
+| **Stock** | Stock per product, **Record a delivery**, add a product to the catalogue | Everyone |
+| **Finance** | Monthly figures, vet commissions, **Record an expense** | Clinic manager |
+| **Staff accounts** | Create accounts, reset passwords, deactivate staff who left | Clinic manager |
+| **Audit log** | Who changed which cost, budget, approval or account, when, and from what to what | Clinic manager |
+
+## 3. What each role can do
 
 ### Receptionist
-- Book, reschedule and cancel appointments. The system rejects overlapping appointments for the same vet or animal. (`/api/appointments`)
-- Record the owner's consent for a surgery: `POST /api/surgeries/{id}/consent` with `{"accepted": true}`
-- Give out **over-the-counter** products (e.g. flea shampoo) during a visit. Prescription-only products are rejected.
-- Issue invoices for completed treatments, sell OTC products, and record payments.
+- Register clients and their animals, and update contact details.
+- Book, reschedule and cancel appointments. The system rejects overlapping appointments for the same vet or animal, and surgery appointments can only be booked with a surgeon.
+- Record the owner's answer to a planned surgery on the animal page (**Owner signs consent** / **Owner refuses**). The answer and who recorded it go in the audit log.
+- Give out **over-the-counter** products (e.g. a flea collar) during a visit. Prescription-only products are rejected.
+- Give estimates, issue invoices for completed treatments, sell OTC products, and record payments.
 - Cannot write medical records, perform treatments or change costs.
 
 ### General vet
-Everything a vet needs during a visit, except surgery:
-- Open a medical record for a visit: `POST /api/medical-records` with the animal and its weight
-- View a record or an animal's full history: `GET /api/medical-records/{id}`, `GET /api/medical-records?animalId=PET-0001`
-- Give a vaccine: `POST /api/medical-records/{id}/vaccines`. This automatically moves the animal's vaccination schedule to the next due date.
-- Prescribe medication: `POST /api/medical-records/{id}/medications`. The dose is calculated from the weight recorded at the visit (dose per kg × weight).
-- Correct the cost of a treatment: `PUT /api/treatments/{id}/cost`. The change is recorded in the audit log.
+Everything a vet needs during a visit, except surgery. On the animal page:
+- **Open a visit**: a medical record with the weight measured today (it becomes the animal's current weight), diagnosis and notes.
+- **Give a vaccine**: takes one dose from stock (the batch that expires first) and moves the animal's vaccination schedule to the next due date.
+- **Give medication**: the dose is calculated from the weight recorded at the visit (dose per kg × weight).
+- **Change cost** of a treatment: only on **your own cases** (treatments you performed). Every change is recorded in the audit log.
 - Cannot plan or perform surgery.
+
+**API:** `POST /api/medical-records`, `GET /api/medical-records?animalId=PET-0001`, `POST /api/medical-records/{id}/vaccines`, `POST /api/medical-records/{id}/medications`, `PUT /api/treatments/{id}/cost`.
 
 ### Surgeon
 Everything a general vet can do, plus surgery:
-- Plan a surgery: `POST /api/medical-records/{id}/surgeries` with the procedure and estimated cost
-- Complete it: `POST /api/surgeries/{id}/complete` with the final cost and a date for the follow-up. This only works once the owner's consent has been signed. Completing it automatically books the follow-up appointment with the same surgeon.
-- Cancel a planned surgery: `POST /api/surgeries/{id}/cancel`
+- **Plan a surgery** inside a visit, with the procedure and estimated cost.
+- **Complete surgery** with the final cost and a date for the follow-up. This only works once the owner has signed consent, and only the surgeon who planned it can complete or cancel it. Completing it books the follow-up appointment with the same surgeon.
+- **Cancel surgery** while it is still planned.
+
+**API:** `POST /api/medical-records/{id}/surgeries`, `POST /api/surgeries/{id}/consent` with `{"accepted": true}`, `POST /api/surgeries/{id}/complete`, `POST /api/surgeries/{id}/cancel`.
 
 ### Clinic manager
-- View the audit log, i.e. who changed which cost or surgery status, when, and from what to what:
-    - All changes, newest first: `GET /api/audit`
-    - History of one record: `GET /api/audit/Surgery/1`
-- Set client budgets, record vet commissions and operating expenses, and open the clinic dashboard and monthly report.
-- View low-stock products by location with `GET /api/inventory/locations/{locationId}/low-stock`.
+- Everything on the **Finance**, **Staff accounts** and **Audit log** pages.
+- Correct the cost of any treatment (vets can only correct their own).
+- Set client budgets, record vet commissions and operating expenses, and see the monthly report.
+- Create staff accounts (the role decides what the person can do), reset a forgotten password, or deactivate someone who left. A manager cannot deactivate their own account.
 
-## 3. Common errors
+**API:** `GET /api/audit` (newest first), `GET /api/audit/Surgery/1` (history of one record), `/api/employees`, `GET /api/inventory/locations/{locationId}/low-stock`.
+
+## 4. Common errors
 | Status | Meaning | Example |
 |---|---|---|
-| 400 | A rule or field is invalid | Completing a surgery without consent; negative weight |
+| 400 | A rule or field is invalid | Completing a surgery without consent; negative weight; a surgery appointment with a general vet |
 | 401 | Not logged in, or wrong password | Missing `-u email:password` |
-| 403 | Your role cannot do this | A general vet planning a surgery |
+| 403 | Your role cannot do this | A general vet planning a surgery; a vet changing another vet's case |
 | 404 | The record does not exist | `GET /api/medical-records/999` |
 | 409 | Conflict with the current state | Overlapping appointment; completing a cancelled surgery |
 
-## 4. [TODO Person 2: vaccination schedules and reminders]
-## 5. [TODO Person 1: clients, animals and inventory]
-## 6. Invoices, payments and reports
+## 5. Appointments, vaccinations and reminders
+
+### Appointments
+1. Open **Appointments** and pick a day: you see each vet's appointments, so free slots are easy to spot.
+2. **Book an appointment**: choose the animal, the vet, the location, the start time, the length (up to 8 hours) and the type (check-up, vaccination, treatment, surgery or follow-up).
+3. Each appointment gets a reference such as `APT-0001`. From the list you can **Reschedule** it, mark it **completed** or **no-show**, or **cancel** it. Only a scheduled appointment can be changed.
+
+Rules: a vet or an animal cannot have two appointments at the same time (back-to-back is fine, e.g. 10:00–10:30 and 10:30–11:00), cancelled or no-show appointments free their slot again, receptionists and managers cannot be booked as the vet, and surgery appointments need a surgeon.
+
+**API:** `POST /api/appointments`, `GET /api/appointments?vetId=…` or `?animalId=…`, `PUT /api/appointments/{reference}/reschedule`, `POST /api/appointments/{reference}/cancel` (also `/complete`, `/no-show`).
+
+### Vaccinations
+- A **protocol** is the rule for one vaccine and one species, e.g. "Rabies for dogs: 1 dose, then a booster every 12 months" or "DHPP: 3 doses 3 weeks apart, then a yearly booster". Create them on the **Vaccinations** page.
+- On the animal page, **Add schedule** puts the animal on one protocol, and **Add all** puts it on every protocol for its species.
+- When a vet gives the vaccine during a visit, the schedule moves forward on its own: during the first doses by the weeks between doses, after that by the booster interval. A dose given at another clinic can be recorded with **Given elsewhere**.
+
+### Reminders
+- Every morning at 08:00 the system sends the owner a reminder **one week before** a vaccination is due, once per due date. The next reminder comes automatically when the next dose gets close, so rabies boosters are reminded every year.
+- A vaccination that is already overdue and never got a reminder gets one "overdue" reminder.
+- Reminders are written to the application log (console) and listed under **Reminders sent**. **Send due reminders now** runs the check straight away, which is handy for a demo.
+
+**API:** `POST /api/vaccinations/protocols`, `POST /api/vaccinations/schedules`, `POST /api/vaccinations/schedules/{id}/doses`, `GET /api/notifications`, `POST /api/notifications/reminders/run`.
+
+## 6. Clients, animals and stock
+
+### Clients and animals
+- **Clients → New client**: name plus an email or a phone number. Clients get an id such as `OWN-0001`.
+- On the client page, **Add a patient**: a dog or cat (breed), an exotic animal (species name), or a farm animal (livestock type and ear tag number, which is required). Dogs, cats and exotics can have a 15-digit microchip number; farm animals use the ear tag instead. Animals get an id such as `PET-0001`. One client can have many animals.
+- The animal's weight is updated at every visit; medication doses use the weight from that visit.
+- After a farm animal is given a medicine with a withdrawal period, its page shows a notice until it is **safe to sell** again.
+
+### Stock
+- The **Stock** page shows usable units per product and location and marks products below their minimum as **Reorder** (also shown on the dashboard).
+- **Record a delivery** adds a batch with its batch number and expiry date. **Add a product to the catalogue** creates a new product with its price, minimum stock and whether it needs a prescription.
+- When a vaccine or medicine is given, stock is taken from the batch that **expires first**. Expired batches are never used, and stock can never go below zero: if there is not enough, the treatment is refused.
+
+**API:** `/api/clients`, `/api/animals`, `/api/inventory`.
+
+## 7. Invoices, payments and reports
 
 ### Receptionist
 

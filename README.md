@@ -4,16 +4,23 @@ VetClinic is a Programming 2 group project for a veterinary clinic. The Spring B
 
 ## Run locally
 
-You need Java 21. The Maven wrapper downloads Maven and dependencies when building from source. H2 runs inside the app and resets when the app stops.
+You need Java 21. The Maven wrapper downloads Maven and dependencies when building from source. H2 runs inside the app and saves its data to `data/vetclinic.mv.db`, so nothing is lost when the app stops. Delete the `data` folder to start again from the sample data.
 
 ```bash
 ./mvnw clean verify
-java -jar target/VetClinic-0.0.1-SNAPSHOT.jar
+java -jar target/team05_VetClinic.jar
 ```
 
 On Windows use `mvnw.cmd clean verify`. If you already have the packaged JAR, run it directly with Java 21.
 
-Open [Swagger UI](http://localhost:8080/swagger-ui.html) and sign in with one of the sample employees in the [user guide](docs/USER_GUIDE.md).
+Open http://localhost:8080 for the web app, or [Swagger UI](http://localhost:8080/swagger-ui.html) for the REST API, and sign in with one of the sample employees in the [user guide](docs/USER_GUIDE.md).
+
+## Documentation
+
+- [User guide](docs/USER_GUIDE.md): every page and what each role can do.
+- [Running instructions](docs/RunningInstructions.txt): start the JAR, logins, sample data, the saved database.
+- [UML class diagrams](docs/UML.md): the model as it is in the code, and where each OOP principle is used.
+- [Video script](docs/VIDEO_SCRIPT.md): the business pitch and the demo, scene by scene.
 
 ## Finance endpoints
 

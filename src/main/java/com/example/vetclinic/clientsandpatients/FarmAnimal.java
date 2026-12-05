@@ -31,6 +31,9 @@ public class FarmAnimal extends Animal {
     public FarmAnimal(String id, String name, Client owner, LocalDate dateOfBirth,
                       Species livestockType, String earTagNumber) {
         super(id, name, owner, dateOfBirth);
+        if (livestockType == null) {
+            throw new BusinessRuleException("A farm animal needs a livestock type: cattle, sheep, pig or horse");
+        }
         if (!LIVESTOCK.contains(livestockType)) {
             throw new BusinessRuleException("Not a farm species: " + livestockType);
         }

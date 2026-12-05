@@ -27,6 +27,8 @@
                 <svg th:replace="~{layout :: icon('warning')}"></svg><p>Wrong email or password.</p></div>
             <div class="toast ok" th:if="${param.logout}">
                 <svg th:replace="~{layout :: icon('check-circle')}"></svg><p>You have been signed out.</p></div>
+            <div class="toast err" th:if="${param.expired}">
+                <svg th:replace="~{layout :: icon('warning')}"></svg><p>Your session expired. Please sign in again.</p></div>
 
             <label>Email <input id="username" name="username" type="email" autocomplete="username" required autofocus></label>
             <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required></label>

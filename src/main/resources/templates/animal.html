@@ -83,7 +83,7 @@
                                 <input type="hidden" name="animalId" th:value="${animal.id}"><input type="hidden" name="accepted" value="false">
                                 <button class="btn btn-link btn-sm" type="submit">Owner refuses</button></form>
                         </th:block>
-                        <details class="mini" th:if="${isSurgeon}">
+                        <details class="mini" th:if="${isSurgeon and t.performedById == me.id}">
                             <summary>Complete surgery</summary>
                             <form method="post" th:action="@{/surgeries/{id}/complete(id=${t.id})}" class="form">
                                 <input type="hidden" name="animalId" th:value="${animal.id}">
@@ -95,13 +95,13 @@
                                 <button class="btn btn-primary btn-sm" type="submit">Complete and book follow-up</button>
                             </form>
                         </details>
-                        <form method="post" th:if="${isSurgeon}" th:action="@{/surgeries/{id}/cancel(id=${t.id})}">
+                        <form method="post" th:if="${isSurgeon and t.performedById == me.id}" th:action="@{/surgeries/{id}/cancel(id=${t.id})}">
                             <input type="hidden" name="animalId" th:value="${animal.id}">
                             <button class="btn btn-link danger btn-sm" type="submit">Cancel surgery</button></form>
                     </div>
 
                     <div class="actions">
-                        <details class="mini" th:if="${canChangeCost}">
+                        <details class="mini" th:if="${canChangeCost and (isManager or t.performedById == me.id)}">
                             <summary>Change cost</summary>
                             <form method="post" th:action="@{/treatments/{id}/cost(id=${t.id})}" class="form inline-form">
                                 <input type="hidden" name="animalId" th:value="${animal.id}">

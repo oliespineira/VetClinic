@@ -4,14 +4,14 @@ VETCLINIC - RUNNING INSTRUCTIONS
 1. REQUIREMENTS
 ---------------
 - Java 21 (JDK). Check with:  java -version
-- Nothing else. The database (H2) is built in and runs in memory.
+- Nothing else. The database (H2) is built in and saves to a file (see section 6).
 - Built with Spring Boot 3.5 and Maven (the Maven Wrapper is included, so Maven
   does not need to be installed).
 
 2. START THE APPLICATION
 ------------------------
 Option A - from the executable JAR (recommended):
-    java -jar TeamName_VetClinic.jar
+    java -jar team05_VetClinic.jar
 
 Option B - from the source code (in the project folder):
     macOS / Linux:  ./mvnw spring-boot:run
@@ -24,18 +24,24 @@ To run the unit tests:
 
 3. WHERE TO OPEN IT
 -------------------
-- Swagger UI (easiest way to try the API in a browser):
+- The application (web pages): open in a browser
+      http://localhost:8080
+  and sign in with one of the accounts below. To switch role, log out from the
+  account menu (top right) and sign in again. The user guide (USER_GUIDE.md)
+  walks through every page.
+- Swagger UI (easiest way to try the REST API in a browser):
       http://localhost:8080/swagger-ui.html
   Click "Authorize", log in with one of the accounts below, then use
   "Try it out" on any endpoint. To switch role: Authorize -> Logout -> log in again.
 - The REST API itself is on port 8080, under /api, for example:
       http://localhost:8080/api/medical-records/1
 - If port 8080 is busy, start it on another port:
-      java -jar TeamName_VetClinic.jar --server.port=8081
+      java -jar team05_VetClinic.jar --server.port=8081
 
 4. LOGINS (one per role)
 ------------------------
-Every API request needs a login (HTTP Basic). In Swagger: the Authorize button.
+Use these on the sign-in page. Every API request needs the same login (HTTP Basic).
+In Swagger: the Authorize button.
 In Postman: Authorization tab -> Basic Auth.
 With curl:  curl -u EMAIL:PASSWORD http://localhost:8080/api/...
 
@@ -56,7 +62,8 @@ With curl:  curl -u EMAIL:PASSWORD http://localhost:8080/api/...
     2  Amoxicillin 250 mg      prescription only   one expired batch (never used) -> low on stock
     3  Flea and tick collar    over the counter
   (product ids are 1, 2 and 3 in this order)
-- [TODO Person 4: invoices / payments, if any]
+- No invoices, payments or vaccination protocols yet: create them while trying the app.
+The sample data is only added to an empty database (see section 6).
 All names and data are invented.
 
 Suggested scenario to try (in Swagger, switching login with Authorize):
@@ -75,10 +82,24 @@ Suggested scenario to try (in Swagger, switching login with Authorize):
                    {"medicineName":"Amoxicillin","dosePerKgMg":10,"durationDays":7,"productId":2,"cost":12.00}
                    -> 403: prescription-only product needs a vet
   8. As vet:       the same request -> 201, dose 125.00 mg (10 mg/kg x 12.5 kg), stock reduced
-  9. As manager:   GET /api/audit -> the cost and status changes, with who and when
+  9. As manager:   GET /api/audit -> the consent, cost and status changes, with who and when
 Note: followUpStart must be a date in the future; change it if needed.
 
 6. DATABASE
 -----------
-No setup needed. The application uses an in-memory H2 database, created at startup.
-Data is reset every time the application restarts.
+No setup needed. The application uses an H2 database that is saved to a file,
+so everything you enter is still there after a restart.
+
+- Where: a "data" folder in the folder you start the application from
+  (data/vetclinic.mv.db). It is created automatically on the first start.
+- Somewhere else: set the VETCLINIC_DATA_DIR environment variable to a folder
+  before starting, e.g. on Windows PowerShell:  $env:VETCLINIC_DATA_DIR="C:\vetclinic-data"
+- Start again from the sample data (e.g. before a demo): stop the application,
+  delete the "data" folder, and start it again.
+- The sample data is only added when the database is empty, so restarting never
+  creates duplicates.
+- The unit tests never touch this file; they use their own in-memory database.
+- The H2 console (http://localhost:8080/h2-console) shows the raw tables. Only the
+  clinic manager can open it, because it gives full access to the data. Log in on
+  the web app as the manager first, then use JDBC URL jdbc:h2:file:./data/vetclinic
+  with user "sa" and an empty password.
