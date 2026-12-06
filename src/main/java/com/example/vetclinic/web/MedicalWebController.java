@@ -12,6 +12,8 @@ import com.example.vetclinic.inventory.InventoryService;
 import com.example.vetclinic.inventory.Product;
 import com.example.vetclinic.inventory.ProductType;
 import com.example.vetclinic.medical.appointment.AppointmentService;
+import com.example.vetclinic.medical.treatment.RecordLock;
+import com.example.vetclinic.medical.treatment.RecordLockService;
 import com.example.vetclinic.medical.treatment.TreatmentService;
 import com.example.vetclinic.medical.treatment.dto.MedicalRecordResponse;
 import com.example.vetclinic.medical.vaccination.VaccinationSchedule;
@@ -30,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
@@ -37,9 +40,15 @@ import java.util.List;
  * Every action calls the medical services; who may do what is decided there
  * (for example, only a surgeon can plan a surgery). The page only hides buttons
  * that would be refused anyway.
+ *
+ * While another employee holds the file's edit lock, the page is read-only for
+ * everyone else: the history stays visible and the forms that change it are hidden.
+ * RecordLockService still refuses the change if a stale page submits one.
  */
 @Controller
 public class MedicalWebController {
+
+    private static final DateTimeFormatter HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
     private final AnimalService animalService;
     private final TreatmentService treatmentService;
@@ -47,17 +56,20 @@ public class MedicalWebController {
     private final AppointmentService appointmentService;
     private final InventoryService inventoryService;
     private final CommissionService commissionService;
+    private final RecordLockService recordLockService;
     private final Clock clock;
 
     public MedicalWebController(AnimalService animalService, TreatmentService treatmentService,
                                 VaccinationService vaccinationService, AppointmentService appointmentService,
-                                InventoryService inventoryService, CommissionService commissionService, Clock clock) {
+                                InventoryService inventoryService, CommissionService commissionService,
+                                RecordLockService recordLockService, Clock clock) {
         this.animalService = animalService;
         this.treatmentService = treatmentService;
         this.vaccinationService = vaccinationService;
         this.appointmentService = appointmentService;
         this.inventoryService = inventoryService;
         this.commissionService = commissionService;
+        this.recordLockService = recordLockService;
         this.clock = clock;
     }
 
@@ -67,6 +79,8 @@ public class MedicalWebController {
         List<MedicalRecordResponse> history = treatmentService.getHistory(id).stream()
                 .map(MedicalRecordResponse::from).toList().reversed();   // newest first
         List<Product> products = inventoryService.getProducts();
+        RecordLock lock = recordLockService.activeLock(id).orElse(null);
+        boolean lockedByOther = lock != null && !lock.isHeldBy(me);
         model.addAttribute("animal", animal);
         model.addAttribute("history", history);
         model.addAttribute("schedules", vaccinationService.getSchedulesForAnimal(id));
@@ -74,12 +88,37 @@ public class MedicalWebController {
         model.addAttribute("appointments", appointmentService.findForAnimal(id));
         model.addAttribute("vaccineProducts", products.stream().filter(p -> p.getType() == ProductType.VACCINE).toList());
         model.addAttribute("medicineProducts", products.stream().filter(p -> p.getType() != ProductType.VACCINE).toList());
-        model.addAttribute("canTreat", me.canTreatAnimals());
-        model.addAttribute("isSurgeon", me.canPerformSurgery());
+        // Read-only while someone else is editing: the forms that change the file are hidden.
+        model.addAttribute("canTreat", me.canTreatAnimals() && !lockedByOther);
+        model.addAttribute("isSurgeon", me.canPerformSurgery() && !lockedByOther);
+        model.addAttribute("lock", lock);
+        model.addAttribute("lockedByOther", lockedByOther);
+        model.addAttribute("canStartEditing", lock == null && me.canTreatAnimals());
+        model.addAttribute("lockMinutes", recordLockService.getTimeout().toMinutes());
         model.addAttribute("canChangeCost", me.getRole() != StaffRole.RECEPTIONIST);
         model.addAttribute("ruleTypes", CommissionRuleType.values());
         model.addAttribute("today", LocalDate.now(clock));
         return "animal";
+    }
+
+    // ----------------------------------------------------------- record lock
+
+    @PostMapping("/animals/{id}/lock")
+    public String startEditing(@PathVariable("id") String animalId, @ModelAttribute("me") Employee me,
+                               RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            RecordLock lock = recordLockService.startEditing(me.getId(), animalId);
+            return "You are now editing this record, until " + lock.getExpiresAt().format(HOUR_MINUTE) + ".";
+        });
+    }
+
+    @PostMapping("/animals/{id}/lock/release")
+    public String finishEditing(@PathVariable("id") String animalId, @ModelAttribute("me") Employee me,
+                                RedirectAttributes redirect) {
+        return run(animalId, redirect, () -> {
+            recordLockService.release(me.getId(), animalId);
+            return "The record is free: other staff can edit it now.";
+        });
     }
 
     // ------------------------------------------------------ medical records

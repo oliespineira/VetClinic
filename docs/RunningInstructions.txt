@@ -56,34 +56,44 @@ With curl:  curl -u EMAIL:PASSWORD http://localhost:8080/api/...
 ------------------------------------------------
 - Clinic "PawCare Veterinary Group" with two locations: Madrid Centro and Madrid Norte.
 - The four employees above, all working at Madrid Centro.
-- Owner Jane Doe (OWN-0001) and her dog Rex (PET-0001).
+- Owner Jane Doe (OWN-0001) with two pets: her dog Rex (PET-0001) and her cat
+  Milo (PET-0002).
+- Vaccination protocols: Rabies and DHPP for dogs, Rabies and FVRCP for cats.
 - Products and stock at Madrid Centro:
     1  Rabies vaccine          prescription only   two batches; the one expiring sooner is used first
     2  Amoxicillin 250 mg      prescription only   one expired batch (never used) -> low on stock
     3  Flea and tick collar    over the counter
   (product ids are 1, 2 and 3 in this order)
-- No invoices, payments or vaccination protocols yet: create them while trying the app.
+- No visits, invoices or payments yet: create them while trying the app.
 The sample data is only added to an empty database (see section 6).
 All names and data are invented.
 
 Suggested scenario to try (in Swagger, switching login with Authorize):
   1. As vet:       POST /api/medical-records
                    {"animalId":"PET-0001","weightKg":12.5,"diagnosis":"Torn knee ligament"}
+                   -> 201. The vet now holds Rex's record lock for 15 minutes.
   2. As vet:       POST /api/medical-records/1/surgeries
                    {"procedure":"Knee ligament repair","estimatedCost":300.00}
                    -> 403: only a surgeon can operate
-  3. As surgeon:   the same request -> 201, surgery planned
-  4. As surgeon:   POST /api/surgeries/1/complete
+  3. As surgeon:   the same request
+                   -> 409: Rex's record is currently being edited by Dr. Carlos Ruiz
+  4. As vet:       DELETE /api/animals/PET-0001/record-lock -> 204, finished editing
+  5. As surgeon:   repeat step 3 -> 201, surgery planned (the surgeon holds the lock now)
+  6. As surgeon:   POST /api/surgeries/1/complete
                    {"finalCost":340.00,"followUpStart":"2026-12-15T10:00:00","followUpMinutes":30}
                    -> 400: no signed consent yet
-  5. As reception: POST /api/surgeries/1/consent  {"accepted":true}
-  6. As surgeon:   repeat step 4 -> 200, completed, follow-up appointment created
-  7. As reception: POST /api/medical-records/1/medications
+  7. As reception: POST /api/surgeries/1/consent  {"accepted":true}
+                   (recording consent does not need the lock; it is audited instead)
+  8. As surgeon:   repeat step 6 -> 200, completed, follow-up appointment created
+  9. As surgeon:   DELETE /api/animals/PET-0001/record-lock -> 204
+ 10. As reception: POST /api/medical-records/1/medications
                    {"medicineName":"Amoxicillin","dosePerKgMg":10,"durationDays":7,"productId":2,"cost":12.00}
                    -> 403: prescription-only product needs a vet
-  8. As vet:       the same request -> 201, dose 125.00 mg (10 mg/kg x 12.5 kg), stock reduced
-  9. As manager:   GET /api/audit -> the consent, cost and status changes, with who and when
+ 11. As vet:       the same request -> 201, dose 125.00 mg (10 mg/kg x 12.5 kg), stock reduced
+ 12. As manager:   GET /api/audit -> the consent, cost and status changes, with who and when
 Note: followUpStart must be a date in the future; change it if needed.
+Record lock: GET /api/animals/PET-0001/record-lock shows who is editing (204 when
+nobody is). A lock nobody releases expires after 15 minutes.
 
 6. DATABASE
 -----------

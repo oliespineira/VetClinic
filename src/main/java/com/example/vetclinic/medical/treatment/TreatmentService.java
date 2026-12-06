@@ -34,6 +34,11 @@ import java.util.List;
  *
  * The class is @Transactional: if any step fails (for example the follow-up
  * appointment clashes), nothing from that call is saved.
+ *
+ * Every change to an animal's clinical file first takes the file's edit lock
+ * (RecordLockService), so two vets cannot edit the same patient at once. Recording
+ * the owner's consent and correcting a cost are not clinical edits: they stay open
+ * while the file is locked, and both are written to the audit log instead.
  */
 @Service
 @Transactional
@@ -51,6 +56,7 @@ public class TreatmentService {
     private final VaccinationService vaccinationService;
     private final StockService stockService;
     private final AuditService auditService;
+    private final RecordLockService recordLockService;
     private final Clock clock;
 
     public TreatmentService(MedicalRecordRepository medicalRecordRepository,
@@ -62,6 +68,7 @@ public class TreatmentService {
                             VaccinationService vaccinationService,
                             StockService stockService,
                             AuditService auditService,
+                            RecordLockService recordLockService,
                             Clock clock) {
         this.medicalRecordRepository = medicalRecordRepository;
         this.treatmentRepository = treatmentRepository;
@@ -72,6 +79,7 @@ public class TreatmentService {
         this.vaccinationService = vaccinationService;
         this.stockService = stockService;
         this.auditService = auditService;
+        this.recordLockService = recordLockService;
         this.clock = clock;
     }
 
@@ -87,6 +95,7 @@ public class TreatmentService {
         }
         Animal animal = animalRepository.findById(animalId)
                 .orElseThrow(() -> new NotFoundException("Animal not found: " + animalId));
+        recordLockService.lockForEditing(actor, animal);
         Appointment appointment = appointmentReference == null
                 ? null
                 : appointmentService.getByReference(appointmentReference);
@@ -123,6 +132,7 @@ public class TreatmentService {
         Vaccine vaccine = new Vaccine(record.getDate(), cost, actor, vaccineName,
                 doseNumber, vaccinationScheduleId, productId);
         requireAllowed(actor, vaccine);
+        recordLockService.lockForEditing(actor, record.getAnimal());
 
         if (productId != null) {
             stockService.consume(productId, locationIdOf(actor, record), VACCINE_UNITS_PER_DOSE);
@@ -153,6 +163,7 @@ public class TreatmentService {
                     actor.getName() + " (" + actor.getRole() + ") cannot give out the prescription-only product "
                             + productId + "; a vet must do it");
         }
+        recordLockService.lockForEditing(actor, record.getAnimal());
 
         Medication medication = new Medication(record.getDate(), cost, actor, medicineName,
                 dosePerKgMg, record.getWeightKg(), durationDays, productId);
@@ -171,6 +182,7 @@ public class TreatmentService {
         MedicalRecord record = getRecord(recordId);
         Surgery surgery = new Surgery(record.getDate(), estimatedCost, surgeon, procedure);
         requireAllowed(surgeon, surgery);
+        recordLockService.lockForEditing(surgeon, record.getAnimal());
 
         record.addTreatment(surgery);
         return surgeryRepository.save(surgery);
@@ -211,6 +223,7 @@ public class TreatmentService {
         }
 
         MedicalRecord record = surgery.getMedicalRecord();
+        recordLockService.lockForEditing(actor, record.getAnimal());
         Appointment followUp = appointmentService.book(record.getAnimal().getId(),
                 surgery.getPerformedBy().getId(), locationIdOf(actor, record),
                 followUpStart, followUpMinutes, AppointmentType.FOLLOW_UP);
@@ -228,6 +241,7 @@ public class TreatmentService {
         requireStatus(surgery, SurgeryStatus.PLANNED, "cancel");
         requireAllowed(actor, surgery);
         requireOwnCase(actor, surgery, "cancel");
+        recordLockService.lockForEditing(actor, surgery.getMedicalRecord().getAnimal());
 
         auditService.record(actor, "Surgery", surgery.getId(), "status",
                 surgery.getStatus(), SurgeryStatus.CANCELLED);

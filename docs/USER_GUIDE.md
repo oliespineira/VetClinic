@@ -59,6 +59,18 @@ Everything a vet needs during a visit, except surgery. On the animal page:
 
 **API:** `POST /api/medical-records`, `GET /api/medical-records?animalId=PET-0001`, `POST /api/medical-records/{id}/vaccines`, `POST /api/medical-records/{id}/medications`, `PUT /api/treatments/{id}/cost`.
 
+#### One editor at a time (record lock)
+Only one employee can change an animal's medical file at a time.
+- **Start editing** on the animal page (or simply open a visit or give a treatment) locks the file for you for **15 minutes**. Every change you save adds another 15 minutes.
+- While you hold it, a green bar says until when. Press **Finish editing** when you are done, so a colleague can take over.
+- Anyone else who opens the file sees an orange bar: *"This patient's record is currently being edited by Dr. Carlos Ruiz (since 10:30, until 10:45)…"*. They can **read** the whole file, but the forms that change it are hidden, and a change sent from a page opened earlier is refused with the same message (409).
+- If someone forgets to finish, the lock **expires** after 15 minutes and the next person who edits takes it over. The clinic manager can also **Release lock** straight away (this is written to the audit log).
+- Recording the owner's consent and correcting a cost do not need the lock: they are approvals rather than clinical notes, and both are audited.
+
+Why others can still read a locked file: reading cannot overwrite anyone's work, and the front desk or another vet may need the history (allergies, the last vaccine) at once. Only changes are blocked.
+
+**API:** `GET /api/animals/{id}/record-lock` (who holds it; 204 if nobody), `POST` to take it, `DELETE` to release it.
+
 ### Surgeon
 Everything a general vet can do, plus surgery:
 - **Plan a surgery** inside a visit, with the procedure and estimated cost.
@@ -82,7 +94,7 @@ Everything a general vet can do, plus surgery:
 | 401 | Not logged in, or wrong password | Missing `-u email:password` |
 | 403 | Your role cannot do this | A general vet planning a surgery; a vet changing another vet's case |
 | 404 | The record does not exist | `GET /api/medical-records/999` |
-| 409 | Conflict with the current state | Overlapping appointment; completing a cancelled surgery |
+| 409 | Conflict with the current state | Overlapping appointment; completing a cancelled surgery; another vet is editing the patient's record |
 
 ## 5. Appointments, vaccinations and reminders
 
@@ -96,7 +108,7 @@ Rules: a vet or an animal cannot have two appointments at the same time (back-to
 **API:** `POST /api/appointments`, `GET /api/appointments?vetId=…` or `?animalId=…`, `PUT /api/appointments/{reference}/reschedule`, `POST /api/appointments/{reference}/cancel` (also `/complete`, `/no-show`).
 
 ### Vaccinations
-- A **protocol** is the rule for one vaccine and one species, e.g. "Rabies for dogs: 1 dose, then a booster every 12 months" or "DHPP: 3 doses 3 weeks apart, then a yearly booster". Create them on the **Vaccinations** page.
+- A **protocol** is the rule for one vaccine and one species, e.g. "Rabies for dogs: 1 dose, then a booster every 12 months" or "DHPP: 3 doses 3 weeks apart, then a yearly booster". Four come with the sample data (Rabies and DHPP for dogs, Rabies and FVRCP for cats); create more on the **Vaccinations** page.
 - On the animal page, **Add schedule** puts the animal on one protocol, and **Add all** puts it on every protocol for its species.
 - When a vet gives the vaccine during a visit, the schedule moves forward on its own: during the first doses by the weeks between doses, after that by the booster interval. A dose given at another clinic can be recorded with **Given elsewhere**.
 

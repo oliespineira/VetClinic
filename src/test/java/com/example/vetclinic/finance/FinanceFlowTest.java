@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -167,7 +168,10 @@ class FinanceFlowTest {
     }
 
     private long plannedSurgery(int amount) throws Exception {
-        return read(send(post("/api/medical-records/{id}/surgeries", openRecord()), "surgeon",
+        long record = openRecord();
+        // The vet who opened the visit holds Rex's record lock; they finish editing so the surgeon can plan.
+        send(delete("/api/animals/{id}/record-lock", "PET-0001"), "vet", null).andExpect(status().isNoContent());
+        return read(send(post("/api/medical-records/{id}/surgeries", record), "surgeon",
                 Map.of("procedure", "Knee repair", "estimatedCost", amount))
                 .andExpect(status().isCreated())).path("id").asLong();
     }

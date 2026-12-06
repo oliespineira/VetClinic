@@ -248,6 +248,19 @@ classDiagram
         <<interface>>
         +consume(Long productId, Long locationId, int quantity)
     }
+    class RecordLock {
+        -Long id
+        -LocalDateTime lockedAt
+        -LocalDateTime expiresAt
+        -long version
+        +isExpired(LocalDateTime now) boolean
+        +isHeldBy(Employee) boolean
+    }
+    class RecordLockService {
+        +lockForEditing(Employee, Animal) RecordLock
+        +release(Long actorId, String animalId)
+        +activeLock(String animalId) Optional~RecordLock~
+    }
 
     Appointment "*" --> "1" Animal
     Appointment "*" --> "1" Employee : vet
@@ -273,7 +286,12 @@ classDiagram
     NotificationSender <|.. ConsoleNotificationSender
     NotificationSender ..> Notification : sends
     Treatment ..> StockService : vaccines and medicines use stock
+    RecordLock "0..1" --> "1" Animal : locks the file of
+    RecordLock "*" --> "1" Employee : lockedBy
+    RecordLockService ..> RecordLock : creates, extends, releases
 ```
+
+**Record lock.** At most one `RecordLock` row per animal (unique key on `animal_id`), so the database itself refuses a second editor. `TreatmentService` calls `RecordLockService.lockForEditing` before every change to the clinical file; the lock lasts 15 minutes from the last change, the holder can release it early, and the clinic manager can free it. Others can still read a locked file.
 
 ## 3. Stock and finance
 
@@ -419,6 +437,7 @@ classDiagram
     ConflictException <|-- AppointmentConflictException
     ConflictException <|-- InvalidAppointmentStateException
     ConflictException <|-- InvalidSurgeryStateException
+    ConflictException <|-- RecordLockedException
     ConflictException <|-- EmailAlreadyInUseException
     ConflictException <|-- StockConflictException
 
