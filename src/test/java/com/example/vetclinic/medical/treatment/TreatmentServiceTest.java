@@ -85,7 +85,7 @@ class TreatmentServiceTest {
 
         mainClinic = new Location(1L, "Main clinic", "1 High St");
         owner = new Client("OWN-0001", "Jane Doe", "jane@example.com", "600000000");
-        rex = rex = new Dog("PET-0001", "Rex", owner);
+        rex = new Dog("PET-0001", "Rex", owner);
 
         generalVet = new VetGeneral(1L, "Dr Smith", "smith@clinic.com");
         surgeon = new VetSurgeon(2L, "Dr Wilson", "wilson@clinic.com");
