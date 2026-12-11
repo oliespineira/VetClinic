@@ -125,7 +125,6 @@ Rules: a vet or an animal cannot have two appointments at the same time (back-to
 - **Clients → New client**: name plus an email or a phone number. Clients get an id such as `OWN-0001`.
 - On the client page, **Add a patient**: a dog or cat (breed), an exotic animal (species name), or a farm animal (livestock type and ear tag number, which is required). Dogs, cats and exotics can have a 15-digit microchip number; farm animals use the ear tag instead. Animals get an id such as `PET-0001`. One client can have many animals.
 - The animal's weight is updated at every visit; medication doses use the weight from that visit.
-- After a farm animal is given a medicine with a withdrawal period, its page shows a notice until it is **safe to sell** again.
 
 ### Stock
 - The **Stock** page shows usable units per product and location and marks products below their minimum as **Reorder** (also shown on the dashboard).

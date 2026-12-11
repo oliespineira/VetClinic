@@ -2,7 +2,7 @@ package com.example.vetclinic.common.exception;
 
 import org.springframework.http.HttpStatus;
 
-/** TEMPORARY - see VetClinicException. Keep main's version when rebasing. */
+/** A business rule was broken, for example a surgery completed without consent (HTTP 400). */
 public class BusinessRuleException extends VetClinicException {
 
     public BusinessRuleException(String message) {

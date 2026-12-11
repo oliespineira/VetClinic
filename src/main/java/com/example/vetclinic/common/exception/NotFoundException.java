@@ -2,7 +2,7 @@ package com.example.vetclinic.common.exception;
 
 import org.springframework.http.HttpStatus;
 
-/** TEMPORARY - see VetClinicException. Keep main's version when rebasing. */
+/** The requested record does not exist (HTTP 404). */
 public class NotFoundException extends VetClinicException {
 
     public NotFoundException(String message) {
