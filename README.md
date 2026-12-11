@@ -2,6 +2,8 @@
 
 VetClinic is a Programming 2 group project for a veterinary clinic. The Spring Boot API covers clients and animals, appointments and vaccination reminders, medical treatments, stock, and billing.
 
+Only one employee can edit an animal's medical file at a time: the first change locks it for 15 minutes, others can still read it, and the lock is released with **Finish editing**, by the clinic manager, or when it expires (see the [user guide](docs/USER_GUIDE.md#one-editor-at-a-time-record-lock)).
+
 ## Run locally
 
 You need Java 21. The Maven wrapper downloads Maven and dependencies when building from source. H2 runs inside the app and saves its data to `data/vetclinic.mv.db`, so nothing is lost when the app stops. Delete the `data` folder to start again from the sample data.
@@ -20,7 +22,6 @@ Open http://localhost:8080 for the web app, or [Swagger UI](http://localhost:808
 - [User guide](docs/USER_GUIDE.md): every page and what each role can do.
 - [Running instructions](docs/RunningInstructions.txt): start the JAR, logins, sample data, the saved database.
 - [UML class diagrams](docs/UML.md): the model as it is in the code, and where each OOP principle is used.
-- [Video script](docs/VIDEO_SCRIPT.md): the business pitch and the demo, scene by scene.
 
 ## Finance endpoints
 

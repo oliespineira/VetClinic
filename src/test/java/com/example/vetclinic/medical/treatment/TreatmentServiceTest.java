@@ -15,6 +15,7 @@ import com.example.vetclinic.medical.appointment.AppointmentService;
 import com.example.vetclinic.medical.appointment.AppointmentType;
 import com.example.vetclinic.medical.treatment.exception.ConsentRequiredException;
 import com.example.vetclinic.medical.treatment.exception.InvalidSurgeryStateException;
+import com.example.vetclinic.medical.treatment.exception.RecordLockedException;
 import com.example.vetclinic.medical.treatment.exception.UnauthorizedActionException;
 import com.example.vetclinic.medical.vaccination.VaccinationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +66,7 @@ class TreatmentServiceTest {
     @Mock private VaccinationService vaccinationService;
     @Mock private StockService stockService;
     @Mock private AuditService auditService;
+    @Mock private RecordLockService recordLockService;
 
     private TreatmentService treatmentService;
 
@@ -81,7 +83,7 @@ class TreatmentServiceTest {
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-01T09:00:00Z"), ZoneOffset.UTC);
         treatmentService = new TreatmentService(medicalRecordRepository, treatmentRepository,
                 surgeryRepository, animalRepository, employeeRepository, appointmentService,
-                vaccinationService, stockService, auditService, fixedClock);
+                vaccinationService, stockService, auditService, recordLockService, fixedClock);
 
         mainClinic = new Location(1L, "Main clinic", "1 High St");
         owner = new Client("OWN-0001", "Jane Doe", "jane@example.com", "600000000");
@@ -311,6 +313,41 @@ class TreatmentServiceTest {
         assertThat(surgery.hasValidConsent()).isTrue();
         assertThat(surgery.getConsentForm().getSignedBy()).isSameAs(owner);
         verify(auditService).record(receptionist, "Surgery", SURGERY_ID, "consent", null, "ACCEPTED");
+        // Consent is an approval, not a clinical edit: it does not need the record lock.
+        verifyNoInteractions(recordLockService);
+    }
+
+    // -------------------------------------------------------- record lock
+
+    @Test
+    void recordVaccine_whileAnotherVetHoldsTheRecordLock_isRejectedAndNothingChanges() {
+        // Arrange: Dr Wilson is editing Rex's file until 10:45
+        givenEmployee(generalVet);
+        givenRecord();
+        when(recordLockService.lockForEditing(generalVet, rex)).thenThrow(
+                new RecordLockedException("Rex", "Dr Wilson", LocalDateTime.of(2026, 12, 1, 10, 45)));
+
+        // Act
+        RecordLockedException e = assertThrows(RecordLockedException.class, () -> treatmentService.recordVaccine(
+                generalVet.getId(), RECORD_ID, "Rabies", 1, 7L, PRODUCT_ID, new BigDecimal("35.00")));
+
+        // Assert: 409, no stock used, schedule not moved, nothing saved
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(e.getMessage()).contains("Dr Wilson").contains("10:45");
+        verifyNoInteractions(stockService, vaccinationService);
+        verify(treatmentRepository, never()).save(any());
+        assertThat(record.getTreatments()).isEmpty();
+    }
+
+    @Test
+    void openRecord_takesTheRecordLockForTheVet() {
+        givenEmployee(generalVet);
+        when(animalRepository.findById("PET-0001")).thenReturn(Optional.of(rex));
+        when(medicalRecordRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        treatmentService.openRecord(generalVet.getId(), "PET-0001", null, new BigDecimal("13.0"), "Check-up", null);
+
+        verify(recordLockService).lockForEditing(generalVet, rex);
     }
 
     @Test

@@ -34,3 +34,6 @@ build/
 
 ### Saved H2 database (local data, not code) ###
 data/
+
+### Personal notes for recording the demo video (not part of the project) ###
+docs/VIDEO_SCRIPT.md

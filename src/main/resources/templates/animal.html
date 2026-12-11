@@ -29,6 +29,29 @@
         <span th:text="'Withdrawal period: milk and meat cannot be sold until ' + ${#temporals.format(animal.withdrawalEndDate, 'd MMM yyyy')}"></span></p>
     <div th:replace="~{layout :: flash}"></div>
 
+    <!-- record lock: only one employee edits the medical file at a time (RecordLockService) -->
+    <div class="lockbar other" th:if="${lockedByOther}">
+        <svg th:replace="~{layout :: icon('lock')}"></svg>
+        <p th:text="'This patient\'s record is currently being edited by ' + ${lock.lockedBy.name}
+                    + ' (since ' + ${#temporals.format(lock.lockedAt, 'HH:mm')} + ', until ' + ${#temporals.format(lock.expiresAt, 'HH:mm')}
+                    + '). You can read it, but changes are blocked until it becomes available.'"></p>
+        <form method="post" th:if="${isManager}" th:action="@{/animals/{id}/lock/release(id=${animal.id})}">
+            <button class="btn btn-soft btn-sm" type="submit">Release lock</button></form>
+    </div>
+    <div class="lockbar mine" th:if="${lock != null and !lockedByOther}">
+        <svg th:replace="~{layout :: icon('lock')}"></svg>
+        <p th:text="'You are editing this record until ' + ${#temporals.format(lock.expiresAt, 'HH:mm')}
+                    + '. Others can read it but not change it. Each change you save adds another ' + ${lockMinutes} + ' minutes.'"></p>
+        <form method="post" th:action="@{/animals/{id}/lock/release(id=${animal.id})}">
+            <button class="btn btn-primary btn-sm" type="submit">Finish editing</button></form>
+    </div>
+    <div class="lockbar" th:if="${canStartEditing}">
+        <svg th:replace="~{layout :: icon('lock')}"></svg>
+        <p th:text="'Nobody is editing this record. Starting to edit holds it for you for ' + ${lockMinutes} + ' minutes; your first change does the same.'"></p>
+        <form method="post" th:action="@{/animals/{id}/lock(id=${animal.id})}">
+            <button class="btn btn-soft btn-sm" type="submit">Start editing</button></form>
+    </div>
+
     <div class="split">
         <!-- ============================================================ history -->
         <section>
